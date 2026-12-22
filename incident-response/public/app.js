@@ -89,7 +89,7 @@ async function joinRoom() {
   if ($('join-submit') && !flags.doubleJoin) $('join-submit').disabled = true;
   await delay(180);
   if (!socket.connected) { pending--; updateJoinState(); toast('Waiting for the room connection'); return; }
-  socket.timeout(5000).emit('room:join', { roomId, personId, name, role:'Participant' }, (err, result) => {
+  socket.timeout(cloud ? 20000 : 5000).emit('room:join', { roomId, personId, name, role:'Participant' }, (err, result) => {
     pending--; updateJoinState();
     if (target !== roomId) return;
     if (err || result?.error) {

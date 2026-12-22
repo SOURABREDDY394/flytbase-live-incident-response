@@ -1,8 +1,8 @@
 const sleep = ms => new Promise(resolve => setTimeout(resolve,ms));
-async function until(fn, ms=9000) {
+async function until(fn, ms=9000, label='preview') {
   const end=Date.now()+ms;
   while(Date.now()<end) {try {const v=await fn();if(v) return v;} catch {} await sleep(150);}
-  throw new Error('Timed out waiting for the preview');
+  throw new Error('Timed out waiting for '+label);
 }
 const get = async url => {const r=await fetch(url);if(!r.ok) throw new Error('Could not read the room');return r.json();};
 const assert = (condition,message) => {if(!condition) throw new Error(message);};
@@ -51,11 +51,11 @@ export async function validate() {
     frame.style.cssText='position:fixed;left:-12000px;top:0;width:1100px;height:850px;border:0';
     frame.src='/?room='+encodeURIComponent(id);document.body.append(frame);
     const doc=()=>frame.contentDocument;
-    await until(()=>doc()?.querySelector('#join-submit')&&doc()?.querySelector('#connection')?.textContent.includes('Connected'));
+    await until(()=>doc()?.querySelector('#join-submit')&&doc()?.querySelector('#connection')?.textContent.includes('Connected'),20000,'the room connection');
     doc().querySelector('#join-name').value='Preview participant';
     doc().querySelector('#join-submit').click();doc().querySelector('#join-submit')?.click();
     await until(()=>!doc().querySelector('#dialog').open&&doc().querySelector('#connection')?.dataset.roomJoined==='true'&&
-      doc().querySelector('#connection')?.dataset.joinPending==='0',15000);
+      doc().querySelector('#connection')?.dataset.joinPending==='0',30000,'the join acknowledgement');
     await check('Rapid join matches room participants',async()=>{
       const r=await get('/api/rooms/'+id), rows=[...doc().querySelectorAll('.person-row')];
       const ids=rows.map(x=>x.dataset.personId);

@@ -11,7 +11,9 @@ try {
   await page.getByRole('button',{name:'Validation',exact:true}).click();
   async function run(expected) {
     await page.getByRole('button',{name:'Run checks'}).click();
-    await page.waitForFunction(n=>document.querySelector('#validation-results')?.textContent.includes(`${n} of 6 browser preview checks passed`),expected,{timeout:30000});
+    try {
+      await page.waitForFunction(n=>document.querySelector('#validation-results')?.textContent.includes(`${n} of 6 browser preview checks passed`),expected,{timeout:45000});
+    } catch (e) { console.error('Validation output:',await page.locator('#validation-results').innerText()); throw e; }
   }
   await run(6);
   for(const name of ['Double join','Stale data shown as live','Duplicate after reconnect']) await page.getByRole('switch',{name}).click();
