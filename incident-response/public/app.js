@@ -24,10 +24,11 @@ let frameGeneration = 0;
 const defaultZoom = () => innerWidth <= 680 ? 1.2 : 2.1;
 let zoom = defaultZoom(), pan = {x:0,y:0}, placement = null, points = [], context = null, dragging = null;
 let worldSize = {width:0,height:0};
+const altitudeSamples = new Map();
 let toastTimer, report = null, validating = false;
 let historyLimit = 100;
 const mapLayers = {drone:true,person:true,marker:true};
-let following = false, currentSection = 'map';
+let following = false, currentSection = 'map', navigationUntil = 0;
 let locationWatch = null, lastLocationSend = 0;
 let outbox = JSON.parse(sessionStorage.getItem('incident.outbox') || '[]'), flushing = false;
 const socket = io({ autoConnect: false, reconnection: true, reconnectionDelay: 1000, reconnectionDelayMax: 5000 });
@@ -498,17 +499,50 @@ function renderSource() {
   const alt = p?.position?.height, speed = p?.speed?.horizontal, battery = d?.fields?.battery?.value?.percent;
   const shownAlt = flags.staleLive && d?.status === 'Stale' && Number.isFinite(alt) ? alt + 12 : alt;
   $('metric-battery').textContent = Number.isFinite(battery) ? Math.round(battery) + '%' : '—';
+  const batteryTrack = $('battery-track');
+  batteryTrack.hidden = !Number.isFinite(battery);
+  if (Number.isFinite(battery)) {
+    const charge = Math.max(0,Math.min(100,Math.round(battery)));
+    batteryTrack.setAttribute('aria-valuenow',String(charge));
+    batteryTrack.firstElementChild.style.width = charge + '%';
+  } else batteryTrack.removeAttribute('aria-valuenow');
   $('metric-altitude').textContent = Number.isFinite(shownAlt) ? Math.round(shownAlt) + ' m' : '—';
   $('metric-speed').textContent = Number.isFinite(speed) ? Math.round(speed) + ' m/s' : '—';
   $('flight-state').textContent = (d?.fields?.flight_status?.value?.flight_status || '—').replaceAll('_',' ');
   $('drone-position').textContent = p?.position ? p.position.latitude.toFixed(5) + ', ' + p.position.longitude.toFixed(5) : '—';
   renderFreshness(d);
+  renderAltitudeTrend(d);
   setVideo(d); updateVideoState();
   if (following) {
     $('map-follow-status').textContent = d?.name ? 'Following ' + d.name : 'Waiting for aircraft';
     updateTransform();
   } else renderMap();
   if (!$('all-fields').hidden) renderFields(d);
+}
+function renderAltitudeTrend(drone) {
+  const at = drone?.positionAt, height = drone?.position?.position?.height;
+  let samples = altitudeSamples.get(drone?.id) || [];
+  if (drone && source.connected && socket.connected && !room?.endedAt && Number.isFinite(at) && Number.isFinite(height)) {
+    if (!samples.length || at > samples.at(-1).at) samples.push({at,height});
+    samples = samples.filter(s => s.at >= at-60000).slice(-120);
+    altitudeSamples.set(drone.id,samples);
+  }
+  const chart = $('altitude-chart'), line = $('trend-line'), area = $('trend-area'), dot = $('trend-dot');
+  if (!samples.length) {
+    line.setAttribute('points',''); area.setAttribute('d',''); dot.setAttribute('hidden','');
+    $('trend-window').textContent = 'No samples'; chart.setAttribute('aria-label','No altitude samples'); return;
+  }
+  const low = Math.min(...samples.map(s=>s.height)), high = Math.max(...samples.map(s=>s.height));
+  const range = Math.max(4,high-low), start = samples[0].at, end = samples.at(-1).at;
+  const points = samples.map(s => [4 + (s.at-start)/Math.max(1,end-start)*292,
+    52 - (s.height-low+((range-(high-low))/2))/range*40]);
+  const coords = points.map(([x,y])=>x.toFixed(1)+','+y.toFixed(1));
+  line.setAttribute('points',coords.join(' '));
+  area.setAttribute('d',points.length>1 ? 'M'+points[0][0]+',60 L'+coords.join(' L')+' L'+points.at(-1)[0]+',60 Z' : '');
+  dot.setAttribute('cx',points.at(-1)[0]); dot.setAttribute('cy',points.at(-1)[1]); dot.removeAttribute('hidden');
+  const seconds = Math.round((end-start)/1000);
+  $('trend-window').textContent = samples.length === 1 ? '1 sample' : seconds + 's observed';
+  chart.setAttribute('aria-label',`Altitude ${low === high ? Math.round(low)+' metres' : Math.round(low)+' to '+Math.round(high)+' metres'}, ${samples.length} samples`);
 }
 function renderFields(d) {
   if (!d) { $('all-fields').textContent = 'No telemetry available'; return; }
@@ -686,6 +720,7 @@ function markSection(section) {
 async function goToSection(section) {
   if (!sectionTargets[section]) return;
   if (view !== 'live') await setView('live',false);
+  navigationUntil = Date.now() + 1200;
   markSection(section);
   const target = document.querySelector(sectionTargets[section]);
   target.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',block:'start'});
@@ -693,7 +728,7 @@ async function goToSection(section) {
 document.querySelectorAll('[data-section]').forEach(b => b.onclick = () => void goToSection(b.dataset.section));
 let scrollFrame = 0;
 window.addEventListener('scroll', () => {
-  if (scrollFrame || view !== 'live' || $('map-dialog').open) return;
+  if (scrollFrame || view !== 'live' || $('map-dialog').open || Date.now() < navigationUntil) return;
   scrollFrame = requestAnimationFrame(() => {
     scrollFrame = 0;
     const tops = Object.entries(sectionTargets).map(([key,selector]) => [key,document.querySelector(selector).getBoundingClientRect().top]);

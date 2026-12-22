@@ -14,6 +14,9 @@ try {
     await page.goto(process.env.ROOM_URL || 'http://localhost:4190', {waitUntil: 'domcontentloaded'});
     await page.waitForFunction(() => document.querySelector('#overview-feed-state')?.textContent.includes('live'), null, {timeout: 30000});
     await page.waitForFunction(() => document.querySelector('#video-state')?.textContent === 'Live', null, {timeout: 30000});
+    await page.waitForFunction(() => document.querySelector('#trend-window')?.textContent.includes('observed'), null, {timeout: 15000});
+    assert.match(await page.locator('#altitude-chart').getAttribute('aria-label'), /Altitude/);
+    assert.ok(Number(await page.locator('#battery-track').getAttribute('aria-valuenow')) >= 0);
     assert.match(await page.locator('#overview-drone-count').innerText(), /\d+ tracked/);
     assert.match(await page.locator('#overview-people-count').innerText(), /\d+ in room/);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'Horizontal page overflow');
