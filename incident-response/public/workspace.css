@@ -169,6 +169,7 @@ h2 { font:650 18px/1.3 var(--sans); letter-spacing:-.035em; color:var(--text); }
 .follow-status { color:var(--accent); font-size:12px; font-weight:600; }
 .map-footer:has(.follow-status:not([hidden])) .quiet { display:none; }
 .point-label { font:600 10px/1.3 var(--sans); border-radius:5px; }
+.map-point.drone:not(.selected):not(:hover):not(:focus-visible) .point-label { display:none; }
 .map-footer { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:11px 15px; }
 .legend { color:var(--muted); }
 .legend-drone { background:#315d46; }
@@ -289,6 +290,7 @@ dialog::backdrop { background:#1c2b23a8; backdrop-filter:blur(2px); }
   .map-corner { top:8px; left:8px; }
   .map-corner small { display:none; }
   .map-tools { top:8px; right:8px; }
+  .map-point:not(.selected):not(:hover):not(:focus-visible) .point-label { display:none; }
   .map-footer { padding:9px; }
   .legend { gap:8px; font-size:10px; }
   .lab-panel { position:static; }

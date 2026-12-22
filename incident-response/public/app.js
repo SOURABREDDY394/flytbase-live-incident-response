@@ -1,4 +1,4 @@
-import { project, unproject, freshness } from './geo.js';
+import { MAP, project, unproject, freshness } from './geo.js';
 import { playFeed } from './whep.js';
 import { configureLiveMap } from './live-map.js';
 
@@ -21,7 +21,9 @@ let joined = false, joinRequested = !!sessionStorage.getItem('incident.joined.' 
 let extraJoin = false, replayId = null, selected = null, view = 'live', commTab = 'chat';
 let mediaKey = '', stopFeed = null, mediaState = 'unavailable', lastFrame = 0, lastProgress = 0;
 let frameGeneration = 0;
-let zoom = 2.1, pan = {x:0,y:0}, placement = null, points = [], context = null, dragging = null;
+const defaultZoom = () => innerWidth <= 680 ? 1.2 : 2.1;
+let zoom = defaultZoom(), pan = {x:0,y:0}, placement = null, points = [], context = null, dragging = null;
+let worldSize = {width:0,height:0};
 let toastTimer, report = null, validating = false;
 let historyLimit = 100;
 const mapLayers = {drone:true,person:true,marker:true};
@@ -205,7 +207,8 @@ function visibleState(status) {
 function mapButton(kind, id, lat, lon, symbol, label, extra = '') {
   const [x,y] = project(lat,lon);
   if (x < -2 || x > 102 || y < -2 || y > 102) return '';
-  const screenX = 50 + (x-50)*zoom + pan.x, width = $('map-viewport').clientWidth || 600;
+  const width = $('map-viewport').clientWidth || 600;
+  const screenX = 50 + ((x-50)*zoom + pan.x) * (worldSize.width || width) / width;
   const labelWidth = Math.min(150,innerWidth*.32,(label?.length || 0)*6.4+14);
   const flip = label && screenX + (labelWidth+38)/width*100 > 98 ? ' label-left' : '';
   return '<button class="map-point ' + kind + ' ' + extra + flip + '" data-kind="' + kind + '" data-id="' + esc(id) +
@@ -272,26 +275,44 @@ $('map-points').onclick = e => {
     $('context-marker').onclick = () => { context = { markerId:m.id, label:m.label }; closeDialog(); setComms('chat'); setView('live'); updateContext(); $('chat-input').focus(); $('chat-form').scrollIntoView({behavior:'smooth',block:'center'}); };
   }
 };
+function panLimits() {
+  const viewport = $('map-viewport');
+  return {x:Math.max(0,(worldSize.width*zoom - viewport.clientWidth)/2/(worldSize.width||1)*100),
+    y:Math.max(0,(worldSize.height*zoom - viewport.clientHeight)/2/(worldSize.height||1)*100)};
+}
+function clampPan() {
+  const max = panLimits();
+  pan.x = Math.max(-max.x,Math.min(max.x,pan.x)); pan.y = Math.max(-max.y,Math.min(max.y,pan.y));
+}
 function updateTransform() {
+  const viewport = $('map-viewport'), width = viewport.clientWidth, height = viewport.clientHeight;
+  if (width && height) {
+    // Keep the raster and projected coordinates at their native aspect ratio.
+    const ratio = MAP.width / MAP.height;
+    worldSize = {width:Math.max(width,height*ratio),height:Math.max(height,width/ratio)};
+    Object.assign($('map-world').style,{width:worldSize.width+'px',height:worldSize.height+'px',
+      left:(width-worldSize.width)/2+'px',top:(height-worldSize.height)/2+'px'});
+  }
   if (following) {
     const position = roomDrones().find(d => d.id === selected)?.position?.position;
     if (position) {
-      const [x,y] = project(position.latitude,position.longitude), max = (zoom - 1) * 50;
-      pan.x = Math.max(-max,Math.min(max,(50-x)*zoom));
-      pan.y = Math.max(-max,Math.min(max,(50-y)*zoom));
+      const [x,y] = project(position.latitude,position.longitude);
+      pan.x = (50-x)*zoom; pan.y = (50-y)*zoom;
     }
   }
+  if (width && height) clampPan();
   $('map-world').style.setProperty('--map-zoom',zoom);
   $('map-world').style.transform = 'translate(' + pan.x + '%, ' + pan.y + '%) scale(' + zoom + ')';
-  const width = $('map-viewport').clientWidth || 900;
-  const meters = 70 * 1536 / width * 2.26 / zoom;
-  $('scale-label').textContent = Math.max(25,Math.round(meters / 25) * 25) + ' m';
+  const latitude = unproject(50,50)[0];
+  const metersPerPixel = 156543.03392 * Math.cos(latitude*Math.PI/180) / 2**MAP.zoom * MAP.width / (worldSize.width||900) / zoom;
+  const target = 70*metersPerPixel, magnitude = 10**Math.floor(Math.log10(target));
+  const meters = [1,2,5,10].map(n=>n*magnitude).filter(n=>n<=target).at(-1) || 1;
+  document.querySelector('.map-scale span').style.width = meters/metersPerPixel+'px';
+  $('scale-label').textContent = meters >= 1000 ? meters/1000+' km' : meters+' m';
   renderMap();
 }
 function setZoom(v) {
   zoom = Math.max(1,Math.min(3,v));
-  const max = (zoom - 1) * 50;
-  pan.x = Math.max(-max,Math.min(max,pan.x)); pan.y = Math.max(-max,Math.min(max,pan.y));
   updateTransform();
 }
 $('zoom-in').onclick = () => setZoom(zoom + .5);
@@ -310,7 +331,7 @@ function setFollowing(enabled) {
   updateTransform();
 }
 $('map-follow').onclick = () => setFollowing(!following);
-$('map-reset').onclick = () => { setFollowing(false); pan = {x:0,y:0}; setZoom(2.1); };
+$('map-reset').onclick = () => { setFollowing(false); pan = {x:0,y:0}; setZoom(defaultZoom()); };
 document.querySelectorAll('[data-layer]').forEach(input => input.addEventListener('change', () => {
   const layer = input.dataset.layer;
   if (layer === 'drone' && !input.checked && following) setFollowing(false);
@@ -345,16 +366,16 @@ $('source-details').onclick = () => window.dispatchEvent(new Event('field:source
 updateTransform();
 window.addEventListener('resize', updateTransform);
 const map = $('map-viewport');
+if (window.ResizeObserver) new ResizeObserver(() => requestAnimationFrame(updateTransform)).observe(map);
 map.addEventListener('pointerdown', e => {
-  if (placement || zoom === 1 || e.target.closest('button')) return;
+  if (placement || e.target.closest('button')) return;
   if (following) setFollowing(false);
   dragging = {x:e.clientX,y:e.clientY,px:pan.x,py:pan.y}; map.setPointerCapture(e.pointerId); map.classList.add('dragging');
 });
 map.addEventListener('pointermove', e => {
   if (!dragging) return;
-  const r = map.getBoundingClientRect(), max = (zoom - 1) * 50;
-  pan.x = Math.max(-max,Math.min(max,dragging.px + (e.clientX-dragging.x)/r.width*100));
-  pan.y = Math.max(-max,Math.min(max,dragging.py + (e.clientY-dragging.y)/r.height*100)); updateTransform();
+  pan.x = dragging.px + (e.clientX-dragging.x)/(worldSize.width||1)*100;
+  pan.y = dragging.py + (e.clientY-dragging.y)/(worldSize.height||1)*100; updateTransform();
 });
 map.addEventListener('pointerup', () => { dragging = null; map.classList.remove('dragging'); });
 map.addEventListener('pointercancel', () => { dragging = null; map.classList.remove('dragging'); });
@@ -363,8 +384,8 @@ map.addEventListener('keydown', e => {
   const directions = {ArrowLeft:[5,0],ArrowRight:[-5,0],ArrowUp:[0,5],ArrowDown:[0,-5]};
   if (directions[e.key]) {
     e.preventDefault(); if (following) setFollowing(false);
-    const [x,y] = directions[e.key], max = (zoom-1)*50;
-    pan.x = Math.max(-max,Math.min(max,pan.x+x)); pan.y = Math.max(-max,Math.min(max,pan.y+y)); updateTransform();
+    const [x,y] = directions[e.key];
+    pan.x += x; pan.y += y; updateTransform();
   } else if (['+','=','-'].includes(e.key)) { e.preventDefault(); setZoom(zoom + (e.key === '-' ? -.5 : .5)); }
   else if (e.key === 'Escape' && placement) cancelPlacement();
 });

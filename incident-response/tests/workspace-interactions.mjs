@@ -25,6 +25,7 @@ try {
     assert.equal(await page.locator('#map-dialog').isVisible(),true);
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.querySelector('#map-dialog').open);
+    await page.waitForFunction(() => !!document.querySelector('.workspace .map-panel'));
     assert.equal(await page.locator('.workspace .map-panel').count(),1);
     await page.locator('#map-viewport').focus(); await page.keyboard.press('+'); await page.keyboard.press('ArrowLeft');
     const section = page.locator(`[data-section="comms"]:visible`);
