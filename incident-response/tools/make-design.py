@@ -16,7 +16,7 @@ for name,file in [("UI","segoeui.ttf"),("UIBold","segoeuib.ttf"),("Serif","georg
     pdfmetrics.registerFont(TTFont(name,str(fonts/file)))
 pdfmetrics.registerFontFamily("UI",normal="UI",bold="UIBold",italic="UI",boldItalic="UIBold")
 W,H=letter
-bg="#F5F2E9"; ink="#1B2923"; muted="#536257"; line="#D3D7C9"; accent="#A77B46"; dark="#203129"
+bg="#F8F0E1"; ink="#30231F"; muted="#665745"; line="#D3B993"; accent="#9C542D"; dark="#44262A"
 website="https://flytbase-live-incident-response-two.vercel.app"
 repository="https://github.com/SOURABREDDY394/flytbase-live-incident-response"
 c=canvas.Canvas(str(out),pagesize=letter)
@@ -43,27 +43,29 @@ def base(num,tag):
     rule(754); txt(46,763,"LIVE INCIDENT RESPONSE  /  DESIGN BRIEF","Mono",8,muted)
     txt(531,763,f"0{num} / 02","Mono",8,muted)
 def box(x,y,w,title,sub):
-    rect(x,y,w,67,"#E6E9DB",line,7)
+    rect(x,y,w,67,"#EAD5B7",line,7)
     txt(x+10,y+10,title,"UIBold",11,ink)
     para(y+28,sub,9.2,12,x+10,w-20,muted)
 
 base(1,"BUILD")
 txt(46,68,"Live Incident Response","Serif",30,ink)
 txt(47,111,"Design brief  /  Shared operations workspace","Mono",10,accent)
-y=para(143,"A shared room gives responders one map, camera view and conversation for a changing incident. The design makes the age and origin of information visible so a stopped feed cannot quietly look current.",12,17)
-txt(46,205,"SYSTEM FLOW","Mono",9,accent)
-box(46,224,155,"Data source","Server simulation or compatible socket feed")
-box(227,224,155,"Room service","WebSockets, Redis events and presence")
-box(408,224,158,"Browser clients","Map, video, chat, presence and history")
-txt(207,246,"→","UIBold",13,accent); txt(388,246,"→","UIBold",13,accent)
-y=heading(314,"Build direction")
-y=para(y,"I directed one Codex session (GPT-6) in successive passes. I separated source integration, the room experience and independent browser verification. I asked for observable outcomes at each boundary, then used running-browser results to guide the next pass. The hosted shared service was a separate follow-up to the local starter integration.")
-y=heading(y+19,"Product decisions")
-y=para(y,"<b>Shared picture.</b> The map leads the workspace, with aircraft detail alongside it. Layer controls, expansion and aircraft following support inspection. Locally the bridge consumes starter Socket.IO topics and WHEP video. Hosted mode uses a server-timed simulator and bundled clips. Selecting a drone changes its camera and telemetry together.")
-y=para(y+9,"<b>Freshness.</b> Each field retains its source or arrival time. Live is up to 2.5 s, delayed up to 6 s, and stale after 6 s. Lost connections and absent data have separate states. Video freshness follows presented frames. The detail view expands arbitrary telemetry fields.")
-y=para(y+9,"<b>Coordination and record.</b> Participants join a link, share positions and photos, and send room or direct messages. The browser queues interrupted sends with stable IDs. Hosted instances exchange updates through Redis, retain ordered events and sample telemetry every 30 s. Closing freezes the room.")
-y=heading(y+18,"Scope and simplifications")
-y=para(y,"Joining uses a display name for this demonstration. The local record is JSON. Hosted rooms use Redis with bounded history and expiry. The live adapter needs an approved FlytBase source and remains unverified with a real tenant. Drone control stays in the starter Cockpit. Telemetry is sampled rather than recorded frame by frame.")
+y=para(130,"A shared room gives responders one map, camera view and conversation for a changing incident. Information age and origin remain visible.",11,15)
+from reportlab.lib.utils import ImageReader
+shot=root/"artifacts"/"FlytBase-Workspace.png"
+c.drawImage(ImageReader(str(shot)),46,H-174-292.5,width=520,height=292.5,mask="auto")
+c.setStrokeColor(col(line)); c.setLineWidth(.7)
+c.rect(46,H-174-292.5,520,292.5,fill=0,stroke=1)
+txt(46,472,"FIG. 1  /  Approved incident workspace, hosted simulation","Mono",8,muted)
+txt(46,494,"SYSTEM FLOW","Mono",9,accent)
+box(46,511,155,"Data source","Server simulation or compatible socket feed")
+box(227,511,155,"Room service","WebSockets, Redis events and presence")
+box(408,511,158,"Browser clients","Map, video, chat, presence and history")
+txt(207,533,"→","UIBold",13,accent); txt(388,533,"→","UIBold",13,accent)
+y=heading(591,"Build direction")
+y=para(y,"I directed one Codex session (GPT-6) in successive passes across source integration, room experience and independent browser verification. Observable results guided each pass. Hosted shared service followed the local starter integration.",10.5,14)
+y=heading(y+11,"Design and scope")
+y=para(y,"The incident dossier sits beside the map and aircraft inspector. Instrument Serif, warm ink colors and an aircraft illustration give the room its visual identity. Hosted mode uses a server-timed simulator and bundled clips. The live adapter needs an approved FlytBase source and remains unverified with a real tenant.",10.5,14)
 assert y<746, f"Page 1 overflow: {y}"
 c.showPage()
 
@@ -88,13 +90,13 @@ y=heading(y+6,"Cost, reliability and next steps")
 y=para(y,"Repeatable checks use observable invariants with no model calls. Timestamp tolerances and bounded waits reduce timing noise. Local runs retain screenshots and traces. The hosted runner returns observations in its report. Tools included Codex GPT-6, Node.js, Redis, Socket.IO, WebSockets, Playwright, Chrome, WHEP and ReportLab.")
 y=para(y+7,"With two more weeks I would validate an approved live feed, measure latency under load, test long sessions and poor phone networks, expand assistive-technology coverage, and define production access and retention requirements. These prototype runs do not establish production readiness.",10.8,15)
 assert y<676, f"Page 2 link panel overlap: {y}"
-rect(46,680,520,65,"#E6E9DB",line,7)
+rect(46,680,520,65,"#EAD5B7",line,7)
 txt(56,686,"Project links","UIBold",11,ink)
 for top,label,url in [(704,"WEBSITE",website),(722,"GITHUB",repository)]:
     txt(56,top,label,"Mono",8,muted)
-    txt(113,top,url,"Mono",8.5,"#365844")
+    txt(113,top,url,"Mono",8.5,"#804B2B")
     width=pdfmetrics.stringWidth(url,"Mono",8.5)
-    c.setStrokeColor(col("#365844")); c.setLineWidth(.4)
+    c.setStrokeColor(col("#804B2B")); c.setLineWidth(.4)
     c.line(113,H-top-10,113+width,H-top-10)
     c.linkURL(url,(113,H-top-12,113+width,H-top+2),relative=0,thickness=0)
 c.showPage(); c.save()
