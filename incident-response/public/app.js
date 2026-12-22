@@ -153,6 +153,7 @@ socket.on('validation:done', data => { report = data; validating = false; render
 
 function renderRoom() {
   if (!room) return;
+  renderOverview();
   $('room-title').textContent = room.title;
   $('room-id').textContent = room.id.startsWith('demo') ? 'DEMO' : room.id.slice(0,8).toUpperCase();
   $('room-state').className = 'state-pill' + (room.endedAt ? ' closed' : '');
@@ -176,6 +177,23 @@ function roomDrones() {
   const snapshot = room.endedAt && room.closedSource ? room.closedSource : source;
   return snapshot.drones.filter(d => room.droneIds.includes(d.id)).map(d => room.endedAt ? {...d,status:'Disconnected',video:{enabled:false}} : d);
 }
+function renderOverview() {
+  const drones = roomDrones();
+  const put = (id,value) => { if ($(id).textContent !== value) $(id).textContent = value; };
+  put('overview-drone-count',room ? String(drones.length).padStart(2,'0') + ' tracked' : '—');
+  put('overview-people-count',room ? String(room.participants.length).padStart(2,'0') + ' in room' : '—');
+  const live = drones.filter(d => freshness(d.positionAt,Date.now(),source.connected && socket.connected && !room?.endedAt) === 'Live').length;
+  const state = room?.endedAt ? 'Archived' : !room ? 'Connecting' : !source.connected || !socket.connected ? 'Disconnected' : live ? `${live} of ${drones.length} live` : 'Awaiting fresh data';
+  put('overview-feed-state',state);
+  $('overview-feed-dot').className = live && !room?.endedAt ? 'is-live' : '';
+}
+function revealOverviewPanel(selector,focus) {
+  const target = document.querySelector(selector);
+  target?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',block:'start'});
+  document.querySelector(focus)?.focus({preventScroll:true});
+}
+$('overview-aircraft').onclick = () => revealOverviewPanel('.drone-panel','#drone-select');
+$('overview-people').onclick = () => { setComms('people'); revealOverviewPanel('.comms-panel','#people-tab'); };
 function visibleState(status) {
   return flags.staleLive && status === 'Stale' ? 'Live' : status;
 }
@@ -375,6 +393,7 @@ function renderFreshness(d) {
 }
 function renderSource() {
   const drones = roomDrones();
+  renderOverview();
   if (!drones.some(d => d.id === selected)) selected = drones[0]?.id || null;
   const select = $('drone-select'), options = drones.map(d => '<option value="' + esc(d.id) + '">' + esc(d.name) + '</option>').join('');
   if (select.dataset.options !== options) {

@@ -7,6 +7,7 @@
   <title>Incident room · FlytBase Response</title>
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/atlas.css">
+  <link rel="stylesheet" href="/forma-console.css">
 </head>
 <body>
   <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -63,6 +64,24 @@
     </section>
 
     <section id="live-view" class="view">
+      <section class="room-overview" aria-label="Incident overview">
+        <div class="overview-intro"><span class="overview-kicker">ROOM BRIEF</span><strong>At a glance</strong></div>
+        <button class="overview-item" id="overview-aircraft" type="button">
+          <span class="overview-icon"><svg class="icon"><use href="#i-drone"/></svg></span>
+          <span><small>Aircraft</small><strong id="overview-drone-count">—</strong></span><span class="overview-arrow" aria-hidden="true">↗</span>
+        </button>
+        <button class="overview-item" id="overview-people" type="button">
+          <span class="overview-icon"><svg class="icon"><use href="#i-users"/></svg></span>
+          <span><small>Participants</small><strong id="overview-people-count">—</strong></span><span class="overview-arrow" aria-hidden="true">↗</span>
+        </button>
+        <button class="overview-item" id="overview-history" data-view="history" type="button">
+          <span class="overview-icon"><svg class="icon"><use href="#i-history"/></svg></span>
+          <span><small>Room record</small><strong>History</strong></span><span class="overview-arrow" aria-hidden="true">↗</span>
+        </button>
+        <div class="overview-item overview-feed"><span class="overview-icon"><svg class="icon"><use href="#i-target"/></svg></span>
+          <span><small>Telemetry source</small><strong id="overview-feed-state">Connecting</strong></span><i id="overview-feed-dot" aria-hidden="true"></i>
+        </div>
+      </section>
       <div class="workspace">
         <article class="panel map-panel">
           <div class="panel-head">
