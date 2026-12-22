@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#101716">
+  <meta name="theme-color" content="#172630">
   <title>Incident room · FlytBase Response</title>
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/workspace.css">
 </head>
-<body>
+<body class="incident-workspace">
   <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <symbol id="i-mark" viewBox="0 0 32 32"><path d="M3 8h17l9-5-6 10H8zM3 15h14l8-4-6 9H8zM3 22h10l7-4-6 10H8z" fill="currentColor"/></symbol>
     <symbol id="i-map" viewBox="0 0 24 24"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15"/></symbol>
@@ -33,19 +33,32 @@
     <symbol id="i-layers" viewBox="0 0 24 24"><path d="m3 8 9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5"/></symbol>
     <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
   </svg>
-  <header class="topbar">
-    <a class="brand" href="/" aria-label="FlytBase home"><svg class="brand-mark"><use href="#i-mark"/></svg><span>FlytBase</span></a>
-    <span class="product-label">Incident management</span>
-    <nav class="nav" aria-label="Workspace views">
-      <button class="nav-item active" data-view="live" aria-current="page"><svg class="icon"><use href="#i-map"/></svg>Live room</button>
-      <button class="nav-item" data-view="history"><svg class="icon"><use href="#i-history"/></svg>History</button>
-      <button class="nav-item" data-view="validation"><svg class="icon"><use href="#i-check"/></svg>Validation</button>
-    </nav>
-    <div class="top-actions">
-        <span class="connection" id="connection"><i></i><span>Connecting</span></span>
-        <button class="submit-button" id="submit-open">Submission <svg class="icon"><use href="#i-arrow"/></svg></button>
+  <aside class="topbar" aria-label="Workspace navigation">
+    <div class="rail-brand">
+      <a class="brand" href="/" aria-label="FlytBase home"><svg class="brand-mark"><use href="#i-mark"/></svg><span>FlytBase</span></a>
+      <span class="product-label">Incident management</span>
     </div>
-  </header>
+    <div class="rail-label">Workspace</div>
+    <nav class="nav" aria-label="Workspace views">
+      <button class="nav-item active" title="Live room" data-view="live" aria-current="page"><svg class="icon"><use href="#i-map"/></svg>Live room</button>
+      <button class="nav-item" title="History" data-view="history"><svg class="icon"><use href="#i-history"/></svg>History</button>
+      <button class="nav-item" title="Validation" data-view="validation"><svg class="icon"><use href="#i-check"/></svg>Validation</button>
+    </nav>
+    <button class="rail-map" id="rail-map" type="button" aria-label="Go to operational map">
+      <span class="rail-map-image" aria-hidden="true"><span></span></span>
+      <span class="rail-map-caption">Operational map <svg class="icon"><use href="#i-arrow"/></svg></span>
+    </button>
+    <div class="rail-footer">
+      <a title="Project repository" href="https://github.com/SOURABREDDY394/flytbase-live-incident-response" target="_blank" rel="noopener noreferrer">Project repository <svg class="icon"><use href="#i-arrow"/></svg></a>
+    </div>
+  </aside>
+  <div class="utility-bar">
+    <div class="breadcrumb"><span>Operations</span><span class="crumb-divider">/</span><strong id="utility-view">Live room</strong></div>
+    <div class="top-actions">
+      <span class="connection" id="connection"><i></i><span>Connecting</span></span>
+      <button class="submit-button" id="submit-open">Submission <svg class="icon"><use href="#i-arrow"/></svg></button>
+    </div>
+  </div>
   <main class="shell">
     <span id="current-view-label" class="visually-hidden">Live room</span>
     <section class="room-heading">
@@ -64,6 +77,20 @@
     </section>
 
     <section id="live-view" class="view">
+      <section class="room-overview" aria-label="Incident overview">
+        <button class="overview-item" id="overview-aircraft" type="button"><span class="overview-icon"><svg class="icon"><use href="#i-drone"/></svg></span>
+          <span><small>Aircraft</small><strong id="overview-drone-count">—</strong></span><svg class="icon overview-arrow" aria-hidden="true"><use href="#i-arrow"/></svg>
+        </button>
+        <button class="overview-item" id="overview-people" type="button"><span class="overview-icon"><svg class="icon"><use href="#i-users"/></svg></span>
+          <span><small>Participants</small><strong id="overview-people-count">—</strong></span><svg class="icon overview-arrow" aria-hidden="true"><use href="#i-arrow"/></svg>
+        </button>
+        <button class="overview-item" id="overview-history" data-view="history" type="button"><span class="overview-icon"><svg class="icon"><use href="#i-history"/></svg></span>
+          <span><small>Room record</small><strong>View history</strong></span><svg class="icon overview-arrow" aria-hidden="true"><use href="#i-arrow"/></svg>
+        </button>
+        <div class="overview-item overview-feed"><span class="overview-icon"><svg class="icon"><use href="#i-target"/></svg></span>
+          <span><small>Telemetry source</small><strong id="overview-feed-state">Connecting</strong></span><i id="overview-feed-dot" aria-hidden="true"></i>
+        </div>
+      </section>
       <div class="workspace">
         <article class="panel map-panel">
           <div class="panel-head">
@@ -128,11 +155,11 @@
             <section class="altitude-trend" aria-label="Recent altitude samples">
               <div class="trend-heading"><h3>Altitude history</h3><span id="trend-window">No samples</span></div>
               <svg id="altitude-chart" viewBox="0 0 300 64" preserveAspectRatio="none" role="img" aria-label="No altitude samples">
-                <defs><linearGradient id="trend-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d7a45c" stop-opacity=".38"/><stop offset="1" stop-color="#d7a45c" stop-opacity=".02"/></linearGradient></defs>
+                <defs><linearGradient id="trend-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#76a6ca" stop-opacity=".38"/><stop offset="1" stop-color="#76a6ca" stop-opacity=".02"/></linearGradient></defs>
                 <path class="trend-grid" d="M0 12H300 M0 32H300 M0 52H300"/>
                 <path id="trend-area" fill="url(#trend-fill)"/>
-                <polyline id="trend-line" fill="none" stroke="#e4b76f" stroke-width="2" vector-effect="non-scaling-stroke"/>
-                <circle id="trend-dot" r="3" fill="#e4b76f" hidden/>
+                <polyline id="trend-line" fill="none" stroke="#477ea7" stroke-width="2" vector-effect="non-scaling-stroke"/>
+                <circle id="trend-dot" r="3" fill="#477ea7" hidden/>
               </svg>
             </section>
             <div class="detail-line"><span id="telemetry-state" class="status-text">Unavailable</span><button id="fields-toggle" class="text-button" aria-expanded="false">All fields <span>↗</span></button></div>
@@ -145,20 +172,6 @@
         <button data-section="map" class="selected">Map</button><button data-section="drone">Aircraft</button>
         <button data-section="comms">Communications</button><button data-section="activity">Activity</button>
       </nav>
-      <section class="room-overview" aria-label="Incident overview">
-        <button class="overview-item" id="overview-aircraft" type="button">
-          <span><small>Aircraft</small><strong id="overview-drone-count">—</strong></span><svg class="icon overview-arrow" aria-hidden="true"><use href="#i-arrow"/></svg>
-        </button>
-        <button class="overview-item" id="overview-people" type="button">
-          <span><small>Participants</small><strong id="overview-people-count">—</strong></span><svg class="icon overview-arrow" aria-hidden="true"><use href="#i-arrow"/></svg>
-        </button>
-        <button class="overview-item" id="overview-history" data-view="history" type="button">
-          <span><small>Room record</small><strong>View history</strong></span><svg class="icon overview-arrow" aria-hidden="true"><use href="#i-arrow"/></svg>
-        </button>
-        <div class="overview-item overview-feed">
-          <span><small>Telemetry source</small><strong id="overview-feed-state">Connecting</strong></span><i id="overview-feed-dot" aria-hidden="true"></i>
-        </div>
-      </section>
       <div class="lower-grid">
         <article class="panel comms-panel">
           <div class="panel-head">

@@ -701,6 +701,7 @@ async function setView(next, scroll = true) {
     if (active) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current');
   });
   $('current-view-label').textContent = {live:'Live room',history:'History',validation:'Validation'}[next];
+  if ($('utility-view')) $('utility-view').textContent = $('current-view-label').textContent;
   if (next === 'history' && room) {
     const target = roomId;
     try { const result = await api('/api/rooms/' + target + '?viewer=' + encodeURIComponent(personId) + '&history=1'); applyRoom(result,true); renderRoom(); } catch (e) { toast(e.message); }
@@ -726,6 +727,7 @@ async function goToSection(section) {
   target.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',block:'start'});
 }
 document.querySelectorAll('[data-section]').forEach(b => b.onclick = () => void goToSection(b.dataset.section));
+if ($('rail-map')) $('rail-map').onclick = () => void goToSection('map');
 let scrollFrame = 0;
 window.addEventListener('scroll', () => {
   if (scrollFrame || view !== 'live' || $('map-dialog').open || Date.now() < navigationUntil) return;
