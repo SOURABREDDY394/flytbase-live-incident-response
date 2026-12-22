@@ -483,7 +483,7 @@ function updateElapsed() {
 }
 $('invite').onclick = () => {
   const link = location.origin + '/?room=' + encodeURIComponent(roomId);
-  dialog('Invite a participant', '<p>Share this incident link with someone who needs to join.</p><label class="dialog-field">Room link<input id="invite-link" readonly value="' + esc(link) + '"></label><button class="button primary" id="copy-invite">Copy link</button>', 'ROOM INVITATION');
+  dialog('Invite a participant', '<p>' + (window.__FIELD_PREVIEW__ ? 'This hosted preview shares rooms between tabs in the same browser. Open the link in another tab to try it.' : 'Share this incident link with someone who needs to join.') + '</p><label class="dialog-field">Room link<input id="invite-link" readonly value="' + esc(link) + '"></label><button class="button primary" id="copy-invite">Copy link</button>', 'ROOM INVITATION');
   $('copy-invite').onclick = () => void safely(async () => { await navigator.clipboard.writeText(link); toast('Invite link copied'); });
 };
 $('room-manage').onclick = () => {
@@ -550,7 +550,12 @@ function renderResults() {
   el.innerHTML = '<div class="history-summary">' + esc(report.summary) + '</div>' + ordered.map(c =>
     '<div class="result-row"><div><b>' + esc(c.name) + '</b><small>' + esc(c.detail) + '</small></div><span class="result-status ' + (c.pass ? '' : 'fail') + '">' + (c.pass ? 'PASS' : 'FAIL') + '</span>' +
     (c.evidence ? '<a href="/artifacts/evidence/' + esc(c.evidence) + '" target="_blank" rel="noreferrer">View evidence ↗</a>' : '') + '</div>').join('') +
-    '<a class="text-button" href="/artifacts/report.json" download>Download report</a>';
+    (window.__FIELD_PREVIEW__ ? '<button class="text-button" id="download-preview-report">Download report</button>' : '<a class="text-button" href="/artifacts/report.json" download>Download report</a>');
+  if (window.__FIELD_PREVIEW__) $('download-preview-report').onclick = () => {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));
+    const a = document.createElement('a'); a.href=url; a.download='field-preview-report.json'; a.click();
+    setTimeout(() => URL.revokeObjectURL(url),1000);
+  };
 }
 $('run-validation').onclick = () => void safely(async () => {
   await api('/api/validation/run',{}); validating = true; renderResults();

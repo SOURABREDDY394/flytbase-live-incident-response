@@ -2,6 +2,12 @@
 
 This local prototype extends the FlytBase starter kit with a shared incident room and an independent browser validation runner. The original Cockpit and control panel remain available.
 
+## Hosted preview
+
+The repository includes a Vercel configuration at the starter root. Its build creates a static, interactive browser simulation with sample camera footage. Room state is stored in the current browser and shared between tabs on the same origin. It does not connect to the local starter services or share rooms across devices. The preview runs six in-browser checks and demonstrates the three injected defects. Use the local stack below for the full socket, simulator, WHEP and Playwright workflows.
+
+To build the preview locally from this folder, run `node vercel/build.mjs` and serve `vercel-dist` with a static web server. The generated folder is excluded from Git.
+
 ## Start
 
 Use Node 20 or newer and Docker Desktop. From the starter root:

@@ -1,0 +1,7 @@
+**/node_modules
+**/tmp
+**/data
+**/*.log
+**/*-trace.zip
+**/.env*
+incident-response/vercel-dist

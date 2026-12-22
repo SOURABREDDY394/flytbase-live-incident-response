@@ -1,0 +1,6 @@
+{
+  "framework": null,
+  "installCommand": "echo 'No dependencies required for the browser preview'",
+  "buildCommand": "node incident-response/vercel/build.mjs",
+  "outputDirectory": "incident-response/vercel-dist"
+}

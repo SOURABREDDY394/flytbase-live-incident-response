@@ -4,3 +4,4 @@ artifacts/evidence/
 artifacts/*.webm
 tmp/
 *.log
+vercel-dist/

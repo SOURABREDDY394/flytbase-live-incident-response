@@ -1,0 +1,143 @@
+/* Field atlas visual system */
+:root {
+  --bg:#101714; --panel:#1b2520; --panel2:#243028; --inset:#141d18;
+  --line:#354238; --line2:#475548; --text:#f1efe3; --muted:#b0b9aa; --dim:#879586;
+  --accent:#d9bd88; --accent2:#b99a66; --green:#a3bea2; --red:#df9c80;
+}
+body {
+  background:
+    radial-gradient(ellipse at 86% -15%,#384433 0,transparent 39%),
+    linear-gradient(180deg,#151e19 0,#101714 540px);
+}
+.topbar {
+  height:68px; background:rgba(18,26,21,.94); border-bottom:1px solid #425044;
+  box-shadow:0 8px 25px #080d0a22;
+}
+.brand {letter-spacing:-1.2px;font-weight:720}
+.brand-mark {filter:drop-shadow(0 2px 9px #d9bd8833)}
+.brand-divider {height:24px;background:#4a5749}
+.product-label {letter-spacing:.015em;color:#b7c1b0}
+.nav {gap:8px;height:100%}
+.nav-item {position:relative;border:1px solid transparent;border-radius:8px;padding:9px 13px}
+.nav-item.active {background:#29362b;border-color:#445542;color:var(--text)}
+.nav-item.active:after {
+  content:"";position:absolute;bottom:-17px;left:18%;right:18%;height:2px;
+  background:var(--accent);border-radius:3px;box-shadow:0 0 12px #d9bd8855;
+}
+.submit-button,.button.primary {box-shadow:0 3px 12px #090d082e}
+.shell {width:min(1740px,100%);padding-inline:clamp(20px,3.5vw,64px)}
+.room-heading {
+  min-height:172px;padding:28px 0 24px;align-items:center;overflow:hidden;
+  border-bottom:1px solid var(--line);margin-bottom:20px;
+}
+.room-heading:after {display:none}
+.heading-copy,.heading-actions {position:relative;z-index:1}
+.heading-art {
+  position:absolute;z-index:-1;pointer-events:none;top:-35px;bottom:-55px;
+  left:37%;right:18%;background:url('/atlas-lines.svg') center / cover no-repeat;
+  mask-image:linear-gradient(90deg,transparent,#000 17%,#000 80%,transparent);
+}
+.heading-art span,.heading-art b {
+  position:absolute;color:#8a977f;font:500 9px/1.3 var(--mono);letter-spacing:.15em;
+}
+.heading-art span {left:21%;top:27%}
+.heading-art b {right:16%;bottom:25%}
+.heading-art {animation:atlas-drift 26s ease-in-out infinite alternate}
+@keyframes atlas-drift {from {background-position:48% center} to {background-position:54% center}}
+.heading-copy {animation:arrive .65s var(--ease) both}
+.workspace>.panel,.lower-grid>.panel {animation:arrive .65s var(--ease) both}
+.workspace>.panel:nth-child(2) {animation-delay:.09s}
+.lower-grid>.panel {animation-delay:.15s}
+@keyframes arrive {from {opacity:0;transform:translateY(8px)} to {opacity:1;transform:translateY(0)}}
+.eyebrow {color:#dbbf89;letter-spacing:.17em;font-size:10px}
+.eyeline {width:30px;height:2px;background:linear-gradient(90deg,var(--accent),#9a8057)}
+h1 {
+  font-family:Georgia,"Times New Roman",serif;font-weight:400;
+  font-size:clamp(46px,5.15vw,82px);line-height:1.03;letter-spacing:-.065em;
+  margin:10px 0 7px;gap:17px;
+}
+.state-pill {letter-spacing:.025em;font-size:10px;background:#273a2b;color:#c6d9bd;border-color:#50664e}
+.subtitle {color:#b8c2b2;font-size:15px;letter-spacing:.01em}
+.preview-badge {font:600 9px/1.4 var(--mono);letter-spacing:.06em;text-transform:uppercase;
+  border:1px solid #627052;border-radius:99px;padding:4px 8px;color:#d8c49b;background:#273326}
+.heading-actions {align-self:flex-end;margin-bottom:4px}
+.elapsed {border-color:var(--line2);padding-right:20px}
+.elapsed strong {color:#e7e8d7}
+.workspace,.lower-grid,.validation-grid {gap:18px}
+.workspace {grid-template-columns:minmax(0,2.25fr) minmax(320px,.9fr)}
+.panel {
+  border-radius:16px;border-color:#415043;
+  background:linear-gradient(145deg,#253128 0,#1c2820 48%,#19231c 100%);
+  box-shadow:0 16px 40px #080d0a2e,inset 0 1px 0 #87937b12;
+}
+.panel-head {
+  background:linear-gradient(100deg,#29362b88,transparent 70%);
+  border-bottom-color:#445145;min-height:82px;
+}
+.index {
+  width:37px;height:37px;border-radius:50%;background:#303a2c;
+  border-color:#58634e;color:#e2c48f;font-size:11px;
+}
+.section-title {gap:12px}
+.overline {color:#99a893;letter-spacing:.16em}
+h2 {font-size:22px;font-weight:620;letter-spacing:-.045em;color:#f0eddf}
+.button,.compact,select,.search,input:not([type=file]) {border-color:#4a594a}
+.button.secondary,.button.compact {background:#243027}
+.button.secondary:hover,.button.compact:hover {background:#344233}
+.map-viewport {height:clamp(410px,32vw,570px);background:#263326}
+.map-image {filter:saturate(.78) brightness(.9) contrast(1.04)}
+.map-shade {
+  background:linear-gradient(180deg,#111b1460,transparent 25%,transparent 70%,#10191070);
+}
+.map-grid {opacity:.2;background-size:10% 20%}
+.map-corner,.map-tools button,.video-expand {
+  border-color:#69745d;background-color:#18221be8;
+  box-shadow:0 4px 12px #0c130c33;
+}
+.map-corner {border-radius:9px;padding:8px 11px}
+.map-cross {color:#e0c390}
+.map-tools {gap:4px}
+.point-label {background:#1a261deF;border-color:#65755d;letter-spacing:-.015em}
+.map-footer {background:#1e2a21;padding-block:14px}
+.drone-content {padding:17px 19px 15px}
+.video-frame {border-color:#56644e;box-shadow:0 7px 18px #0c130e38}
+.telemetry {background:#17221a;border-color:#405040}
+.metric {padding:12px 9px}
+.metric strong {color:#f1efde}
+.lower-grid {margin-top:18px}
+.messages,.event-list {background:linear-gradient(180deg,#202c22aa,transparent)}
+.avatar {background:#3b4d38;border-color:#65765a}
+.composer {background:#172219;border-color:#465545}
+.event-row:before {background:#d9bb81}
+.shell-footer {padding-top:25px}
+@media(min-width:1250px) {
+  .map-viewport {height:clamp(410px,32vw,570px)}
+  .panel-head {padding:19px 22px}
+}
+@media(max-width:1050px) {
+  .workspace {grid-template-columns:minmax(0,1.7fr) minmax(290px,.9fr)}
+  .heading-art {left:42%;right:10%;opacity:.65}
+  .room-heading {min-height:145px}
+  .map-viewport {height:410px}
+}
+@media(max-width:760px) {
+  .topbar {height:auto;min-height:58px}
+  .nav {height:auto;gap:4px}
+  .nav-item.active:after {display:none}
+  .shell {padding-inline:14px}
+  .room-heading {min-height:auto;padding:24px 0 18px;align-items:flex-start;margin-bottom:12px}
+  .heading-art {left:40%;right:-10%;top:-15px;bottom:35%;opacity:.65}
+  .heading-art span,.heading-art b {display:none}
+  h1 {font-size:43px;gap:10px}
+  .heading-actions {align-self:stretch;margin:0}
+  .workspace,.lower-grid,.validation-grid {grid-template-columns:1fr;gap:12px}
+  .lower-grid {margin-top:12px}
+  .panel {border-radius:13px}
+  .panel-head {min-height:64px;padding:13px 14px}
+  .index {width:30px;height:30px}
+  h2 {font-size:19px}
+  .map-viewport {height:340px}
+}
+@media(prefers-reduced-motion:reduce) {
+  .heading-art,.heading-copy,.workspace>.panel,.lower-grid>.panel {animation:none}
+}
