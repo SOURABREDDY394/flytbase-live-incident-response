@@ -2,7 +2,8 @@ import {freshness} from './geo.js';
 
 // One shared connection carries room operations and server-originated telemetry.
 window.__FIELD_PREVIEW__=true;window.__FIELD_CLOUD__=true;
-const FLAGS='field-atlas.cloud.flags',REPORT='field-atlas.cloud.report';
+// Keep reports from older checker versions from appearing current after a deployment.
+const FLAGS='field-atlas.cloud.flags.v2',REPORT='field-atlas.cloud.report.v2';
 const defaults={doubleJoin:false,staleLive:false,duplicateReplay:false};
 let flags={...defaults,...JSON.parse(localStorage.getItem(FLAGS)||'{}')};
 let rawSource=null,frozen=null,socket;
