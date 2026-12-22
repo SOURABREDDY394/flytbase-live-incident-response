@@ -1,0 +1,27 @@
+<!-- Adapted from Forma Blueprint Robotics, top-view illustration. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 860" fill="none" stroke="#f3d5a3" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round">
+      <style>.cl{stroke:#b98c60;stroke-width:2;stroke-dasharray:22 8 3 8}.sw{stroke:#c19b6b;stroke-width:2;stroke-dasharray:5 8}.wsh,.prop{fill:#a8794833}.sol{fill:#f3d5a3;stroke:none}</style><g transform="translate(30 30)">
+        <g class="cl f"><path d="M20 400H780M400 20V780" /><path d="M110 110L690 690M690 110L110 690" /></g>
+        <g class="sw f"><circle cx="210" cy="210" r="150" /><circle cx="590" cy="210" r="150" /><circle cx="210" cy="590" r="150" /><circle cx="590" cy="590" r="150" /></g>
+        <path class="d wsh" d="M372 296H428L468 338L476 430L446 500H354L324 430L332 338Z" />
+        <path class="d" d="M343.1 326.3L237.6 224.8M331.5 348.5L224.8 237.6" />
+        <path class="d" d="M456.9 326.3L562.4 224.8M468.5 348.5L575.2 237.6" />
+        <path class="d" d="M343.1 473.7L237.6 575.2M331.5 451.5L224.8 562.4" />
+        <path class="d" d="M456.9 473.7L562.4 575.2M468.5 451.5L575.2 562.4" />
+        <circle class="d" cx="210" cy="210" r="30" /><circle class="d" cx="590" cy="210" r="30" /><circle class="d" cx="210" cy="590" r="30" /><circle class="d" cx="590" cy="590" r="30" />
+        <circle class="d" cx="210" cy="210" r="17" /><circle class="d" cx="590" cy="210" r="17" /><circle class="d" cx="210" cy="590" r="17" /><circle class="d" cx="590" cy="590" r="17" />
+        <circle class="d" cx="400" cy="346" r="28" /><circle class="d" cx="400" cy="346" r="14" />
+        <rect class="d" x="366" y="394" width="68" height="86" rx="6" />
+        <path class="d" d="M380 408H420M380 466H420" />
+        <path class="d" d="M400 500V521" /><circle class="d" cx="400" cy="534" r="13" />
+        <circle class="d" cx="384" cy="306" r="4.5" /><circle class="d" cx="416" cy="306" r="4.5" />
+        <path class="d" d="M337 372H351M336 384H350M335 396H349M449 372H463M450 384H464M451 396H465" />
+        <g class="f"><circle class="sol" cx="400" cy="534" r="4" /><path d="M400 326V366M380 346H420" stroke-width="1" /></g>
+        <g class="f">
+          <g transform="translate(210 210) rotate(28)"><g class="prop"><path d="M0-7C40-24 112-20 146-5C150-2 150 2 146 5C112 14 40 12 0 7C-40 24-112 20-146 5C-150 2-150-2-146-5C-112-14-40-12 0-7Z" /><circle r="8" /></g></g>
+          <g transform="translate(590 210) rotate(-52)"><g class="prop ccw"><path d="M0-7C40-24 112-20 146-5C150-2 150 2 146 5C112 14 40 12 0 7C-40 24-112 20-146 5C-150 2-150-2-146-5C-112-14-40-12 0-7Z" /><circle r="8" /></g></g>
+          <g transform="translate(210 590) rotate(74)"><g class="prop ccw"><path d="M0-7C40-24 112-20 146-5C150-2 150 2 146 5C112 14 40 12 0 7C-40 24-112 20-146 5C-150 2-150-2-146-5C-112-14-40-12 0-7Z" /><circle r="8" /></g></g>
+          <g transform="translate(590 590) rotate(-12)"><g class="prop"><path d="M0-7C40-24 112-20 146-5C150-2 150 2 146 5C112 14 40 12 0 7C-40 24-112 20-146 5C-150 2-150-2-146-5C-112-14-40-12 0-7Z" /><circle r="8" /></g></g>
+        </g>
+        </g>
+    </svg>
