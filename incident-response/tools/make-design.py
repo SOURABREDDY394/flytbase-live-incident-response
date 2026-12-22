@@ -17,6 +17,8 @@ for name,file in [("UI","segoeui.ttf"),("UIBold","segoeuib.ttf"),("Serif","georg
 pdfmetrics.registerFontFamily("UI",normal="UI",bold="UIBold",italic="UI",boldItalic="UIBold")
 W,H=letter
 bg="#F5F2E9"; ink="#1B2923"; muted="#536257"; line="#D3D7C9"; accent="#A77B46"; dark="#203129"
+website="https://flytbase-live-incident-response-two.vercel.app"
+repository="https://github.com/SOURABREDDY394/flytbase-live-incident-response"
 c=canvas.Canvas(str(out),pagesize=letter)
 c.setTitle("Live Incident Response | Design brief")
 c.setAuthor("FlytBase assignment candidate")
@@ -85,6 +87,15 @@ y=para(y+2,"<b>Observed runs.</b> Local runs passed 14/14 healthy, 12/14 with do
 y=heading(y+6,"Cost, reliability and next steps")
 y=para(y,"Repeatable checks use observable invariants with no model calls. Timestamp tolerances and bounded waits reduce timing noise. Local runs retain screenshots and traces. The hosted runner returns observations in its report. Tools included Codex GPT-6, Node.js, Redis, Socket.IO, WebSockets, Playwright, Chrome, WHEP and ReportLab.")
 y=para(y+7,"With two more weeks I would validate an approved live feed, measure latency under load, test long sessions and poor phone networks, expand assistive-technology coverage, and define production access and retention requirements. These prototype runs do not establish production readiness.",10.8,15)
-assert y<746, f"Page 2 overflow: {y}"
+assert y<676, f"Page 2 link panel overlap: {y}"
+rect(46,680,520,65,"#E6E9DB",line,7)
+txt(56,686,"Project links","UIBold",11,ink)
+for top,label,url in [(704,"WEBSITE",website),(722,"GITHUB",repository)]:
+    txt(56,top,label,"Mono",8,muted)
+    txt(113,top,url,"Mono",8.5,"#365844")
+    width=pdfmetrics.stringWidth(url,"Mono",8.5)
+    c.setStrokeColor(col("#365844")); c.setLineWidth(.4)
+    c.line(113,H-top-10,113+width,H-top-10)
+    c.linkURL(url,(113,H-top-12,113+width,H-top+2),relative=0,thickness=0)
 c.showPage(); c.save()
 print(out)
