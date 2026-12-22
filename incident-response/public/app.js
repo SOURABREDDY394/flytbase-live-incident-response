@@ -25,7 +25,7 @@ const defaultZoom = () => innerWidth <= 680 ? 1.2 : 2.1;
 let zoom = defaultZoom(), pan = {x:0,y:0}, placement = null, points = [], context = null, dragging = null;
 let worldSize = {width:0,height:0};
 const altitudeSamples = new Map();
-let toastTimer, report = null, validating = false;
+let toastTimer, report = null, validating = false, sendDraftAfterJoin = false;
 let historyLimit = 100;
 const mapLayers = {drone:true,person:true,marker:true};
 let following = false, currentSection = 'map', navigationUntil = 0;
@@ -47,7 +47,7 @@ function dialog(title, html, kicker = 'WORKSPACE') {
   $('dialog-title').textContent = title; $('dialog-kicker').textContent = kicker; $('dialog-body').innerHTML = html;
   if (!$('dialog').open) $('dialog').showModal();
 }
-function closeDialog() { if ($('dialog').open) $('dialog').close(); }
+function closeDialog() { sendDraftAfterJoin = false; if ($('dialog').open) $('dialog').close(); }
 $('dialog-close').onclick = closeDialog;
 function action(payload) {
   return new Promise((resolve, reject) => {
@@ -110,10 +110,14 @@ async function joinRoom() {
     joined = true; joinRequested = true;
     identityStore.setItem('incident.name.v2', name);
     sessionStorage.setItem('incident.joined.' + roomId, '1');
+    const sendDraft = sendDraftAfterJoin;
+    sendDraftAfterJoin = false;
     applyRoom(result.room); updateJoinState(); closeDialog(); renderRoom(); renderSource(); void flushOutbox();
+    if (sendDraft && $('chat-input').value.trim()) $('chat-form').requestSubmit();
   });
 }
-function joinDialog() {
+function joinDialog(sendDraft = false) {
+  sendDraftAfterJoin = sendDraft === true;
   attempts = 0;
   dialog('Join incident', '<p>Enter a display name to join this incident room.</p><label class="dialog-field">Display name<input id="join-name" maxlength="40" placeholder="Your name" value="' + esc(name) + '"></label><button class="button primary" id="join-submit">Join room</button>', 'INCIDENT ACCESS');
   const submit = () => {
@@ -123,7 +127,8 @@ function joinDialog() {
   $('join-submit').onclick = submit;
   $('join-name').onkeydown = e => { if (e.key === 'Enter') submit(); };
 }
-$('join-incident').onclick = joinDialog;
+$('join-incident').onclick = () => joinDialog();
+$('chat-join').onclick = () => joinDialog();
 socket.on('connect', () => {
   const reconnect = connectedOnce; connectedOnce = true;
   $('connection').classList.remove('off'); $('connection').querySelector('span').textContent = 'Connected';
@@ -170,8 +175,9 @@ function renderRoom() {
   $('mark-start').disabled = readOnly;
   $('share-location').disabled = readOnly;
   $('device-location').disabled = readOnly;
-  $('chat-input').disabled = readOnly;
-  $('chat-form').querySelector('button[aria-label="Send message"]').disabled = readOnly;
+  $('chat-input').disabled = !!room.endedAt;
+  $('chat-join-notice').hidden = !cloud || joined || !!room.endedAt;
+  $('chat-send').disabled = !!room.endedAt || !$('chat-input').value.trim();
   $('photo-input').disabled = readOnly;
   $('photo-input').closest('form')?.querySelector('.attach-label')?.classList.toggle('disabled',readOnly);
   if (room.endedAt) stopLocationWatch();
@@ -600,6 +606,7 @@ function renderComms() {
   const rec = $('recipient'), previous = rec.value;
   rec.innerHTML = '<option value="all">Everyone</option>' + room.participants.filter(p => p.id !== personId).map(p => '<option value="' + esc(p.id) + '">' + esc(p.name) + '</option>').join('');
   if ([...rec.options].some(o => o.value === previous)) rec.value = previous;
+  updateRecipientHint();
   $('people-list').innerHTML = people.map(p => {
     const state = p.state === 'connected' && !p.demo && Date.now()-p.locationAt > 6000 ? 'Location stale' : p.state;
     return '<div class="person-row" data-person-id="' + esc(p.id) + '"><span class="avatar">' + esc(initials(p.name)) + '</span><div><b>' + esc(p.name) + (p.id === personId ? ' (you)' : '') + '</b><small>' + esc(p.role) + ' · ' + esc(state) + (p.demo ? ' · Simulated' : '') + '</small></div></div>';
@@ -618,6 +625,13 @@ function renderComms() {
   if (commTab === 'chat') markReceipts();
   renderOutbox();
 }
+function updateRecipientHint() {
+  const recipient = room?.participants.find(p => p.id === $('recipient').value);
+  const hint = $('chat-recipient-hint');
+  hint.hidden = !recipient?.demo;
+  hint.textContent = recipient?.demo ? recipient.name + ' is a simulated participant. No reply is generated.' : '';
+}
+$('recipient').addEventListener('change', updateRecipientHint);
 function renderOutbox() {
   const count = outbox.filter(m => m.roomId === roomId).length;
   $('pending-messages').hidden = !count;
@@ -651,12 +665,14 @@ function markReceipts() {
 function updateContext() {
   $('chat-input').placeholder = context ? 'Message about ' + context.label + '…' : 'Message the room…';
 }
+$('chat-input').addEventListener('input', () => { $('chat-send').disabled = !!room?.endedAt || !$('chat-input').value.trim(); });
 $('chat-form').onsubmit = e => {
   e.preventDefault();
-  const text = $('chat-input').value.trim(); if (!text) return;
+  const text = $('chat-input').value.trim(); if (!text || room?.endedAt) return;
+  if (cloud && !joined && !joinRequested) { joinDialog(true); return; }
   const id = crypto.randomUUID();
   outbox.push({id,roomId,payload:{type:'message',text,to:$('recipient').value,context,clientId:id}});
-  saveOutbox(); $('chat-input').value = ''; context = null; updateContext(); void flushOutbox();
+  saveOutbox(); $('chat-input').value = ''; $('chat-send').disabled = true; context = null; updateContext(); void flushOutbox();
 };
 $('photo-input').onchange = e => {
   const file = e.target.files[0]; if (!file) return;

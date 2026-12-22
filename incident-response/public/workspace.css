@@ -858,3 +858,12 @@ body { background:var(--bg); }
   }
   .shell > .room-heading .aircraft-plate img { max-height:170px; }
 }
+
+.chat-join-notice {
+  display:flex; align-items:center; justify-content:space-between; gap:10px;
+  margin-bottom:9px; padding:8px 9px; border:1px solid #c79c6c; border-radius:6px;
+  color:#594333; background:#f5dfb9; font:600 12px var(--sans);
+}
+.chat-join-notice .button { padding:5px 9px; font-size:12px; }
+
+.chat-recipient-hint { margin:6px 0 0; color:#665745; font:500 11px/1.4 var(--sans); }

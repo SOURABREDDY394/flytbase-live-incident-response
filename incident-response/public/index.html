@@ -178,11 +178,15 @@
             <div class="messages" id="messages" aria-live="polite"></div>
             <div id="pending-messages" class="pending-messages" role="status" hidden></div>
             <form class="composer" id="chat-form">
+              <div class="chat-join-notice" id="chat-join-notice" hidden>
+                <span>Join the room to send messages.</span><button class="button compact" id="chat-join" type="button">Join room</button>
+              </div>
               <div class="composer-tools"><label for="recipient">Send to</label><select id="recipient"><option value="all">Everyone</option></select>
                 <label class="attach-label" for="photo-input" title="Share site photo"><svg class="icon"><use href="#i-attach"/></svg> Share photo</label>
                 <input id="photo-input" type="file" accept="image/png,image/jpeg,image/webp" hidden>
               </div>
-              <div class="compose-row"><input id="chat-input" maxlength="1500" placeholder="Message the room…" aria-label="Message"><button class="primary icon-button" aria-label="Send message"><svg class="icon"><use href="#i-send"/></svg></button></div>
+              <p id="chat-recipient-hint" class="chat-recipient-hint" hidden></p>
+              <div class="compose-row"><input id="chat-input" maxlength="1500" placeholder="Message the room…" aria-label="Message"><button class="primary icon-button" id="chat-send" aria-label="Send message" title="Send message"><svg class="icon"><use href="#i-send"/></svg></button></div>
             </form>
           </div>
           <div id="people-pane" hidden><div class="people-list" id="people-list"></div><button class="button secondary" id="share-location"><svg class="icon"><use href="#i-pin"/></svg>Set my map location</button><button class="button secondary" id="device-location">Use device location</button></div>
