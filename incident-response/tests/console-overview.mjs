@@ -13,6 +13,7 @@ try {
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(process.env.ROOM_URL || 'http://localhost:4190', {waitUntil: 'domcontentloaded'});
     await page.waitForFunction(() => document.querySelector('#overview-feed-state')?.textContent.includes('live'), null, {timeout: 30000});
+    await page.waitForFunction(() => document.querySelector('#video-state')?.textContent === 'Live', null, {timeout: 30000});
     assert.match(await page.locator('#overview-drone-count').innerText(), /\d+ tracked/);
     assert.match(await page.locator('#overview-people-count').innerText(), /\d+ in room/);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'Horizontal page overflow');

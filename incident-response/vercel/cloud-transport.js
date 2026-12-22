@@ -33,14 +33,14 @@ class Wire {
       ws.onmessage=e=>{
         let m;try{m=JSON.parse(e.data);}catch{return;}
         if(m.id) {const p=this.pending.get(m.id);if(!p)return;clearTimeout(p.timer);this.pending.delete(m.id);p.resolve(m);}
-        else if(m.event==='source') {rawSource=m.data;updateBadge();socket?.fire('source',sourceView());}
+        else if(m.event==='source') {rawSource=m.data;socket?.fire('source',sourceView());}
         else if(m.event) socket?.fire(m.event,m.data);
       };
       ws.onclose=()=>{
         clearTimeout(timeout);this.opening=null;if(this.ws===ws)this.ws=null;
         reject(new Error('Connection interrupted'));
         for(const p of this.pending.values()){clearTimeout(p.timer);p.reject(new Error('Connection interrupted'));}this.pending.clear();
-        rawSource=null;frozen=null;updateBadge();socket?.closed();
+        rawSource=null;frozen=null;socket?.closed();
         if(socket?.wanted&&navigator.onLine) this.retry=setTimeout(()=>void socket.connect(),1800);
       };
       ws.onerror=()=>ws.close();
@@ -93,12 +93,7 @@ window.fetch=async(input,init={})=>{
 };
 window.addEventListener('storage',e=>{if(e.key===FLAGS){flags={...defaults,...JSON.parse(e.newValue||'{}')};applyFlags();}});
 window.__preview={sourceView,discardRoom(){/* Validation rooms expire in shared storage. */}};
-function updateBadge(){const badge=document.getElementById('source-badge');if(!badge)return;
-  badge.textContent=!rawSource?'Source connecting':rawSource.mode==='flytbase'?(rawSource.connected?'FlytBase feed':'FlytBase disconnected'):'Server simulation';}
 document.addEventListener('DOMContentLoaded',()=>{
-  const b=document.createElement('button');b.id='source-badge';b.className='preview-badge';b.type='button';b.textContent='Source connecting';
-  document.querySelector('.subtitle')?.append(b);b.onclick=()=>window.dispatchEvent(new Event('field:source-info'));
   const copy=document.querySelector('#validation-view .results-panel .panel-copy');
   if(copy) copy.textContent='The browser compares rendered values with the shared room API and the server source view. The local suite also checks the starter simulator directly.';
-  const footer=document.querySelector('.shell-footer span:last-child');if(footer)footer.innerHTML='SERVER STREAM <i></i> FIELD ATLAS';updateBadge();
 });

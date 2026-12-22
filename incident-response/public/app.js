@@ -24,6 +24,8 @@ let frameGeneration = 0;
 let zoom = 2.1, pan = {x:0,y:0}, placement = null, points = [], context = null, dragging = null;
 let toastTimer, report = null, validating = false;
 let historyLimit = 100;
+const mapLayers = {drone:true,person:true,marker:true};
+let following = false, currentSection = 'map';
 let locationWatch = null, lastLocationSend = 0;
 let outbox = JSON.parse(sessionStorage.getItem('incident.outbox') || '[]'), flushing = false;
 const socket = io({ autoConnect: false, reconnection: true, reconnectionDelay: 1000, reconnectionDelayMax: 5000 });
@@ -186,6 +188,9 @@ function renderOverview() {
   const state = room?.endedAt ? 'Archived' : !room ? 'Connecting' : !source.connected || !socket.connected ? 'Disconnected' : live ? `${live} of ${drones.length} live` : 'Awaiting fresh data';
   put('overview-feed-state',state);
   $('overview-feed-dot').className = live && !room?.endedAt ? 'is-live' : '';
+  const sourceOnline = source.connected && socket.connected;
+  put('sidebar-source',!sourceOnline ? 'Disconnected' : source.mode === 'flytbase' ? 'FlytBase feed' : cloud ? 'Server simulation' : 'Cockpit feed');
+  $('source-details').classList.toggle('source-offline',!sourceOnline);
 }
 function revealOverviewPanel(selector,focus) {
   const target = document.querySelector(selector);
@@ -247,7 +252,9 @@ function renderMap() {
     if (focusKey) [...$('map-points').querySelectorAll('[data-kind]')]
       .find(b => b.dataset.kind === focusKey.kind && b.dataset.id === focusKey.id)?.focus({preventScroll:true});
   }
-  $('map-count').textContent = (drones.length + list.length + room.markers.filter(m => !m.replacedAt).length) + ' objects';
+  const count = (mapLayers.drone ? drones.length : 0) + (mapLayers.person ? list.length : 0) +
+    (mapLayers.marker ? room.markers.filter(m => !m.replacedAt).length : 0);
+  $('map-count').textContent = count + ' objects';
 }
 $('map-points').onclick = e => {
   const b = e.target.closest('[data-kind]'); if (!b || placement) return;
@@ -266,6 +273,14 @@ $('map-points').onclick = e => {
   }
 };
 function updateTransform() {
+  if (following) {
+    const position = roomDrones().find(d => d.id === selected)?.position?.position;
+    if (position) {
+      const [x,y] = project(position.latitude,position.longitude), max = (zoom - 1) * 50;
+      pan.x = Math.max(-max,Math.min(max,(50-x)*zoom));
+      pan.y = Math.max(-max,Math.min(max,(50-y)*zoom));
+    }
+  }
   $('map-world').style.setProperty('--map-zoom',zoom);
   $('map-world').style.transform = 'translate(' + pan.x + '%, ' + pan.y + '%) scale(' + zoom + ')';
   const width = $('map-viewport').clientWidth || 900;
@@ -281,12 +296,58 @@ function setZoom(v) {
 }
 $('zoom-in').onclick = () => setZoom(zoom + .5);
 $('zoom-out').onclick = () => setZoom(zoom - .5);
-$('map-reset').onclick = () => { pan = {x:0,y:0}; setZoom(2.1); };
+function setFollowing(enabled) {
+  following = enabled;
+  $('map-follow').setAttribute('aria-pressed',String(enabled));
+  $('map-follow-status').hidden = !enabled;
+  if (enabled) {
+    const drone = roomDrones().find(d => d.id === selected);
+    $('map-follow-status').textContent = drone?.name ? 'Following ' + drone.name : 'Waiting for aircraft';
+    const input = document.querySelector('[data-layer="drone"]');
+    if (!input.checked) { input.checked = true; input.dispatchEvent(new Event('change')); }
+    if (zoom < 1.5) zoom = 2.1;
+  }
+  updateTransform();
+}
+$('map-follow').onclick = () => setFollowing(!following);
+$('map-reset').onclick = () => { setFollowing(false); pan = {x:0,y:0}; setZoom(2.1); };
+document.querySelectorAll('[data-layer]').forEach(input => input.addEventListener('change', () => {
+  const layer = input.dataset.layer;
+  if (layer === 'drone' && !input.checked && following) setFollowing(false);
+  mapLayers[layer] = input.checked;
+  $('map-viewport').classList.toggle('hide-' + layer,!input.checked);
+  renderMap();
+}));
+const mapPanel = document.querySelector('.map-panel');
+const mapHome = document.createComment('Map panel position');
+mapPanel.before(mapHome);
+$('map-focus').onclick = () => {
+  const dialog = $('map-dialog');
+  if (dialog.open) return dialog.close();
+  dialog.append(mapPanel); dialog.showModal();
+  $('map-focus').setAttribute('aria-pressed','true');
+  $('map-focus').setAttribute('aria-label','Close expanded map');
+  $('map-focus').querySelector('span').textContent = 'Close';
+  requestAnimationFrame(updateTransform);
+};
+$('map-dialog').addEventListener('close', () => {
+  mapHome.after(mapPanel);
+  $('map-focus').setAttribute('aria-pressed','false');
+  $('map-focus').setAttribute('aria-label','Expand map');
+  $('map-focus').querySelector('span').textContent = 'Expand';
+  requestAnimationFrame(() => { updateTransform(); $('map-focus').focus({preventScroll:true}); });
+});
+document.addEventListener('click', e => {
+  const menu = document.querySelector('.layer-menu');
+  if (menu.open && !menu.contains(e.target)) menu.open = false;
+});
+$('source-details').onclick = () => window.dispatchEvent(new Event('field:source-info'));
 updateTransform();
 window.addEventListener('resize', updateTransform);
 const map = $('map-viewport');
 map.addEventListener('pointerdown', e => {
   if (placement || zoom === 1 || e.target.closest('button')) return;
+  if (following) setFollowing(false);
   dragging = {x:e.clientX,y:e.clientY,px:pan.x,py:pan.y}; map.setPointerCapture(e.pointerId); map.classList.add('dragging');
 });
 map.addEventListener('pointermove', e => {
@@ -296,6 +357,17 @@ map.addEventListener('pointermove', e => {
   pan.y = Math.max(-max,Math.min(max,dragging.py + (e.clientY-dragging.y)/r.height*100)); updateTransform();
 });
 map.addEventListener('pointerup', () => { dragging = null; map.classList.remove('dragging'); });
+map.addEventListener('pointercancel', () => { dragging = null; map.classList.remove('dragging'); });
+map.addEventListener('keydown', e => {
+  if (e.target !== map) return;
+  const directions = {ArrowLeft:[5,0],ArrowRight:[-5,0],ArrowUp:[0,5],ArrowDown:[0,-5]};
+  if (directions[e.key]) {
+    e.preventDefault(); if (following) setFollowing(false);
+    const [x,y] = directions[e.key], max = (zoom-1)*50;
+    pan.x = Math.max(-max,Math.min(max,pan.x+x)); pan.y = Math.max(-max,Math.min(max,pan.y+y)); updateTransform();
+  } else if (['+','=','-'].includes(e.key)) { e.preventDefault(); setZoom(zoom + (e.key === '-' ? -.5 : .5)); }
+  else if (e.key === 'Escape' && placement) cancelPlacement();
+});
 function startPlacement(type, old = null) {
   placement = { type, old, shape:old?.type || 'point', label:old?.label || '' }; points = [];
   if (type === 'marker' && !old) {
@@ -410,7 +482,11 @@ function renderSource() {
   $('flight-state').textContent = (d?.fields?.flight_status?.value?.flight_status || '—').replaceAll('_',' ');
   $('drone-position').textContent = p?.position ? p.position.latitude.toFixed(5) + ', ' + p.position.longitude.toFixed(5) : '—';
   renderFreshness(d);
-  setVideo(d); updateVideoState(); renderMap();
+  setVideo(d); updateVideoState();
+  if (following) {
+    $('map-follow-status').textContent = d?.name ? 'Following ' + d.name : 'Waiting for aircraft';
+    updateTransform();
+  } else renderMap();
   if (!$('all-fields').hidden) renderFields(d);
 }
 function renderFields(d) {
@@ -544,25 +620,69 @@ function renderHistory() {
   const events = displayedEvents();
   $('recent-events').innerHTML = events.filter(e => e.type !== 'telemetry').slice(-4).reverse().map(eventHtml).join('');
   const q = $('history-search').value.toLowerCase();
+  const type = $('history-type').value;
   const checkpoints = events.filter(e => e.type === 'telemetry').length;
-  const matching = events.filter(e => ($('history-telemetry').checked || e.type !== 'telemetry') && (e.actor + ' ' + e.text + ' ' + e.type).toLowerCase().includes(q));
+  const matching = events.filter(e => ($('history-telemetry').checked || e.type !== 'telemetry') &&
+    (type === 'all' || e.type === type) && (e.actor + ' ' + e.text + ' ' + e.type).toLowerCase().includes(q));
   $('history-summary').textContent = matching.length + ' matching events · ' + checkpoints + ' telemetry checkpoints · ' + (room.endedAt ? 'Closed at ' + clock(room.endedAt) + ' · Read-only' : 'Started ' + clock(room.startedAt));
   $('history-events').innerHTML = matching.slice(-historyLimit).map(eventHtml).join('') || '<div class="empty-state">No matching events.</div>';
   $('history-more').hidden = matching.length <= historyLimit;
 }
 $('history-search').oninput = $('history-telemetry').onchange = () => { historyLimit = 100; renderHistory(); };
+$('history-type').onchange = () => { historyLimit = 100; renderHistory(); };
+$('history-latest').onclick = () => {
+  const list = $('history-events');
+  list.scrollTop = list.scrollHeight;
+  list.focus({preventScroll:true});
+};
 $('history-more').onclick = () => { historyLimit += 100; renderHistory(); };
-async function setView(next) {
+async function setView(next, scroll = true) {
   view = next;
+  document.body.dataset.view = next;
   for (const v of ['live','history','validation']) $(v+'-view').hidden = v !== next;
-  document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active',b.dataset.view === next));
+  document.querySelectorAll('.nav-item').forEach(b => {
+    const active = b.dataset.view === next;
+    b.classList.toggle('active',active);
+    if (active) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current');
+  });
+  $('current-view-label').textContent = {live:'Live room',history:'History',validation:'Validation'}[next];
   if (next === 'history' && room) {
     const target = roomId;
     try { const result = await api('/api/rooms/' + target + '?viewer=' + encodeURIComponent(personId) + '&history=1'); applyRoom(result,true); renderRoom(); } catch (e) { toast(e.message); }
   }
   if (next === 'validation') { renderFaults(); renderResults(); }
-  window.scrollTo({top:0,behavior:'smooth'});
+  if (scroll) window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'});
 }
+const sectionTargets = {map:'.map-panel',drone:'.drone-panel',comms:'.comms-panel',activity:'.recent-panel'};
+function markSection(section) {
+  currentSection = section;
+  document.querySelectorAll('[data-section]').forEach(b => {
+    const active = b.dataset.section === section;
+    b.classList.toggle('selected',active);
+    if (active) b.setAttribute('aria-current','location'); else b.removeAttribute('aria-current');
+  });
+}
+async function goToSection(section) {
+  if (!sectionTargets[section]) return;
+  if (view !== 'live') await setView('live',false);
+  markSection(section);
+  const target = document.querySelector(sectionTargets[section]);
+  target.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',block:'start'});
+}
+document.querySelectorAll('[data-section]').forEach(b => b.onclick = () => void goToSection(b.dataset.section));
+let scrollFrame = 0;
+window.addEventListener('scroll', () => {
+  if (scrollFrame || view !== 'live' || $('map-dialog').open) return;
+  scrollFrame = requestAnimationFrame(() => {
+    scrollFrame = 0;
+    const tops = Object.entries(sectionTargets).map(([key,selector]) => [key,document.querySelector(selector).getBoundingClientRect().top]);
+    const passed = tops.filter(([,top]) => top <= 100);
+    if (!passed.length) return;
+    const nearest = Math.max(...passed.map(([,top]) => top));
+    const candidates = passed.filter(([,top]) => Math.abs(top-nearest)<3).map(([key]) => key);
+    if (!candidates.includes(currentSection)) markSection(candidates[0]);
+  });
+}, {passive:true});
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-view]'); if (b) void setView(b.dataset.view);
 });

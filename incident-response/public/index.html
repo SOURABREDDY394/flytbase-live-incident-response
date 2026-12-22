@@ -6,8 +6,7 @@
   <meta name="theme-color" content="#101716">
   <title>Incident room · FlytBase Response</title>
   <link rel="stylesheet" href="/style.css">
-  <link rel="stylesheet" href="/atlas.css">
-  <link rel="stylesheet" href="/forma-console.css">
+  <link rel="stylesheet" href="/workspace.css">
 </head>
 <body>
   <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -36,27 +35,36 @@
   </svg>
   <header class="topbar">
     <a class="brand" href="/" aria-label="FlytBase home"><svg class="brand-mark"><use href="#i-mark"/></svg><span>FlytBase</span></a>
-    <span class="brand-divider"></span><span class="product-label">Response workspace</span>
+    <span class="product-label">Incident management</span>
     <nav class="nav" aria-label="Workspace views">
-      <button class="nav-item active" data-view="live"><svg class="icon"><use href="#i-map"/></svg>Live room</button>
+      <button class="nav-item active" data-view="live" aria-current="page"><svg class="icon"><use href="#i-map"/></svg>Live room</button>
       <button class="nav-item" data-view="history"><svg class="icon"><use href="#i-history"/></svg>History</button>
       <button class="nav-item" data-view="validation"><svg class="icon"><use href="#i-check"/></svg>Validation</button>
     </nav>
-    <div class="top-actions">
-      <span class="connection" id="connection"><i></i><span>Connecting</span></span>
-      <button class="submit-button" id="submit-open">Submit <svg class="icon"><use href="#i-arrow"/></svg></button>
-    </div>
+    <nav class="room-nav" aria-label="Live room sections">
+      <p>Room sections</p>
+      <button data-section="map" class="section-nav-item selected"><svg class="icon"><use href="#i-target"/></svg>Map</button>
+      <button data-section="drone" class="section-nav-item"><svg class="icon"><use href="#i-drone"/></svg>Aircraft</button>
+      <button data-section="comms" class="section-nav-item"><svg class="icon"><use href="#i-users"/></svg>Communications</button>
+      <button data-section="activity" class="section-nav-item"><svg class="icon"><use href="#i-history"/></svg>Recent activity</button>
+    </nav>
+    <button class="source-card" id="source-details" type="button"><span class="source-indicator"></span><span><small>Data source</small><strong id="sidebar-source">Connecting</strong></span><svg class="icon"><use href="#i-arrow"/></svg></button>
   </header>
   <main class="shell">
+    <div class="workspace-bar">
+      <div class="breadcrumb"><span>Workspace</span><span aria-hidden="true">/</span><strong id="current-view-label">Live room</strong></div>
+      <div class="top-actions">
+        <span class="connection" id="connection"><i></i><span>Connecting</span></span>
+        <button class="submit-button" id="submit-open">Submission <svg class="icon"><use href="#i-arrow"/></svg></button>
+      </div>
+    </div>
     <section class="room-heading">
       <div class="heading-copy">
-        <div class="eyebrow"><span class="eyeline"></span> FIELD OPERATIONS <span class="slash">/</span> RESPONSE CONSOLE</div>
-        <h1 id="page-title">Incident room <span id="room-state" class="state-pill"><i></i>Active</span></h1>
-        <p class="subtitle"><span id="room-title">West Industrial Park</span><span class="sep">/</span><span id="room-id" class="mono">DEMO</span></p>
+        <div class="title-line"><h1 id="page-title"><span id="room-title">West Industrial Park</span></h1><span id="room-state" class="state-pill"><i></i>Active</span></div>
+        <p class="subtitle">Incident room <span class="sep">/</span> <span id="room-id" class="mono">DEMO</span></p>
       </div>
-      <div class="heading-art" aria-hidden="true"><span>FIELD ATLAS</span><b>18° 33′ N</b></div>
       <div class="heading-actions">
-        <div class="elapsed"><span class="micro">INCIDENT ELAPSED</span><strong id="elapsed">00:00:00</strong></div>
+        <div class="elapsed"><span>Elapsed</span><strong id="elapsed">00:00:00</strong></div>
         <button class="button secondary" id="join-incident" hidden>Join incident</button>
         <button class="button secondary" id="room-manage"><svg class="icon"><use href="#i-users"/></svg>Room options</button>
         <button class="button primary" id="invite"><svg class="icon"><use href="#i-link"/></svg>Invite</button>
@@ -64,42 +72,51 @@
     </section>
 
     <section id="live-view" class="view">
+      <nav class="section-jump" aria-label="Jump to room section">
+        <button data-section="map" class="selected">Map</button><button data-section="drone">Aircraft</button>
+        <button data-section="comms">Communications</button><button data-section="activity">Activity</button>
+      </nav>
       <section class="room-overview" aria-label="Incident overview">
-        <div class="overview-intro"><span class="overview-kicker">ROOM BRIEF</span><strong>At a glance</strong></div>
         <button class="overview-item" id="overview-aircraft" type="button">
-          <span class="overview-icon"><svg class="icon"><use href="#i-drone"/></svg></span>
-          <span><small>Aircraft</small><strong id="overview-drone-count">—</strong></span><span class="overview-arrow" aria-hidden="true">↗</span>
+          <span><small>Aircraft</small><strong id="overview-drone-count">—</strong></span><svg class="icon overview-arrow" aria-hidden="true"><use href="#i-arrow"/></svg>
         </button>
         <button class="overview-item" id="overview-people" type="button">
-          <span class="overview-icon"><svg class="icon"><use href="#i-users"/></svg></span>
-          <span><small>Participants</small><strong id="overview-people-count">—</strong></span><span class="overview-arrow" aria-hidden="true">↗</span>
+          <span><small>Participants</small><strong id="overview-people-count">—</strong></span><svg class="icon overview-arrow" aria-hidden="true"><use href="#i-arrow"/></svg>
         </button>
         <button class="overview-item" id="overview-history" data-view="history" type="button">
-          <span class="overview-icon"><svg class="icon"><use href="#i-history"/></svg></span>
-          <span><small>Room record</small><strong>History</strong></span><span class="overview-arrow" aria-hidden="true">↗</span>
+          <span><small>Room record</small><strong>View history</strong></span><svg class="icon overview-arrow" aria-hidden="true"><use href="#i-arrow"/></svg>
         </button>
-        <div class="overview-item overview-feed"><span class="overview-icon"><svg class="icon"><use href="#i-target"/></svg></span>
+        <div class="overview-item overview-feed">
           <span><small>Telemetry source</small><strong id="overview-feed-state">Connecting</strong></span><i id="overview-feed-dot" aria-hidden="true"></i>
         </div>
       </section>
       <div class="workspace">
         <article class="panel map-panel">
           <div class="panel-head">
-            <div class="section-title"><span class="index">01</span><div><div class="overline">SITUATIONAL VIEW</div><h2>Operational map</h2></div></div>
-            <button class="button compact" id="mark-start"><svg class="icon"><use href="#i-pin"/></svg>Place marker</button>
+            <div class="section-title"><h2>Operational map</h2></div>
+            <div class="map-actions">
+              <details class="layer-menu"><summary><svg class="icon"><use href="#i-layers"/></svg>Layers</summary><div class="layer-options">
+                <label><input type="checkbox" data-layer="drone" checked> Aircraft</label>
+                <label><input type="checkbox" data-layer="person" checked> Participants</label>
+                <label><input type="checkbox" data-layer="marker" checked> Markers</label>
+              </div></details>
+              <button class="button compact" id="map-focus" aria-pressed="false" aria-label="Expand map"><svg class="icon"><use href="#i-expand"/></svg><span>Expand</span></button>
+              <button class="button primary" id="mark-start"><svg class="icon"><use href="#i-pin"/></svg>Place marker</button>
+            </div>
           </div>
-          <div id="map-viewport" class="map-viewport" tabindex="0" aria-label="Operational map. Use map controls or place a marker.">
+          <div id="map-viewport" class="map-viewport" tabindex="0" aria-label="Operational map. Use arrow keys to pan and plus or minus to zoom.">
             <div id="map-world" class="map-world">
               <img src="/site-imagery.jpg" alt="" draggable="false" class="map-image">
               <div class="map-shade"></div><div class="map-grid"></div>
               <svg id="map-shapes" class="map-shapes" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
               <div id="map-points" class="map-points"></div>
             </div>
-            <div class="map-corner"><span class="map-cross">✳</span><div><b>SITE GRID</b><small>18.5613° N · 73.6967° E</small></div></div>
+            <div class="map-corner"><svg class="icon"><use href="#i-pin"/></svg><div><b>Site coordinates</b><small>18.5613° N · 73.6967° E</small></div></div>
             <div class="map-tools">
               <button id="zoom-in" aria-label="Zoom in"><svg class="icon"><use href="#i-plus"/></svg></button>
               <button id="zoom-out" aria-label="Zoom out"><svg class="icon"><use href="#i-minus"/></svg></button>
-              <button id="map-reset" aria-label="Reset map view"><svg class="icon"><use href="#i-target"/></svg></button>
+              <button id="map-reset" aria-label="Reset map view" title="Reset map view"><svg class="icon"><use href="#i-refresh"/></svg></button>
+              <button id="map-follow" aria-label="Follow selected aircraft" title="Follow selected aircraft" aria-pressed="false"><svg class="icon"><use href="#i-target"/></svg></button>
             </div>
             <div id="map-hint" class="map-hint" hidden></div>
             <div class="map-scale"><span></span><small id="scale-label">250 m</small></div>
@@ -108,11 +125,12 @@
           <div class="map-footer">
             <div class="legend"><span><b class="legend-drone"></b> Drones</span><span><b class="legend-person"></b> Participants</span><span><b class="legend-marker"></b> Markers</span></div>
             <span id="map-count" class="mono quiet">0 objects</span>
+            <span id="map-follow-status" class="follow-status" hidden></span>
           </div>
         </article>
         <article class="panel drone-panel">
           <div class="panel-head">
-            <div class="section-title"><span class="index">02</span><div><div class="overline">AIRBORNE ASSETS</div><h2>Drone detail</h2></div></div>
+            <div class="section-title"><h2>Drone detail</h2></div>
             <span class="asset-count mono" id="asset-count">00</span>
           </div>
           <div class="drone-content">
@@ -142,7 +160,7 @@
       <div class="lower-grid">
         <article class="panel comms-panel">
           <div class="panel-head">
-            <div class="section-title"><span class="index">03</span><div><div class="overline">ROOM ACTIVITY</div><h2>Communications</h2></div></div>
+            <div class="section-title"><h2>Communications</h2></div>
             <div class="segmented" role="tablist" aria-label="Communications">
               <button class="selected" id="chat-tab" role="tab" aria-selected="true">Chat</button>
               <button id="people-tab" role="tab" aria-selected="false">People <span id="people-count">0</span></button>
@@ -163,7 +181,7 @@
         </article>
         <article class="panel recent-panel">
           <div class="panel-head">
-            <div class="section-title"><span class="index">04</span><div><div class="overline">INCIDENT RECORD</div><h2>Recent activity</h2></div></div>
+            <div class="section-title"><h2>Recent activity</h2></div>
           </div>
           <div id="recent-events" class="event-list"></div>
           <button class="text-button view-history" data-view="history">View full history <svg class="icon"><use href="#i-arrow"/></svg></button>
@@ -171,32 +189,38 @@
       </div>
     </section>
     <section id="history-view" class="view panel alternate-view" hidden>
-      <div class="panel-head"><div class="section-title"><span class="index">01</span><div><div class="overline">CHRONOLOGICAL RECORD</div><h2>Incident history</h2></div></div>
+      <div class="panel-head"><div class="section-title"><h2>Incident history</h2></div>
         <input id="history-search" class="search" placeholder="Search the record" aria-label="Search history"></div>
       <div id="history-summary" class="history-summary"></div>
-      <div class="history-controls"><label><input type="checkbox" id="history-telemetry"> Include telemetry checkpoints</label></div>
-      <div id="history-events" class="event-list full-events"></div>
+      <div class="history-controls">
+        <label class="history-type-label" for="history-type">Event type</label>
+        <select id="history-type"><option value="all">All activity</option><option value="message">Messages</option><option value="marker">Map markers</option><option value="presence">Participants</option><option value="location">Locations</option><option value="share">Shared photos</option><option value="system">System</option></select>
+        <label><input type="checkbox" id="history-telemetry"> Include telemetry checkpoints</label>
+        <button class="button compact" id="history-latest" type="button">Jump to latest</button>
+      </div>
+      <div id="history-events" class="event-list full-events" tabindex="0" aria-label="Incident events"></div>
       <button class="button secondary history-more" id="history-more" hidden>Load older events</button>
     </section>
     <section id="validation-view" class="view" hidden>
       <div class="validation-grid">
         <article class="panel lab-panel">
-          <div class="panel-head"><div class="section-title"><span class="index">01</span><div><div class="overline">CONTROLLED EXPERIMENTS</div><h2>Fault injection</h2></div></div></div>
+          <div class="panel-head"><div class="section-title"><h2>Fault injection</h2></div></div>
           <p class="panel-copy">Switch on a realistic product defect, then run the same browser checks. The checker receives no fault flags.</p>
           <div id="fault-controls" class="fault-controls"></div>
           <button class="button secondary" id="clear-faults">Clear injected bugs</button>
         </article>
         <article class="panel results-panel">
-          <div class="panel-head"><div class="section-title"><span class="index">02</span><div><div class="overline">BROWSER EVIDENCE</div><h2>Validation run</h2></div></div>
+          <div class="panel-head"><div class="section-title"><h2>Validation run</h2></div>
             <button class="button primary" id="run-validation"><svg class="icon"><use href="#i-check"/></svg>Run checks</button></div>
           <p class="panel-copy">A real browser exercises the room. Rendered values are compared with the room API, Cockpit socket data and simulator snapshots.</p>
           <div id="validation-results" class="results"><div class="empty-state">Run checks to collect a reproducible report.</div></div>
         </article>
       </div>
     </section>
-    <footer class="shell-footer"><span>FlytBase <b>Response workspace</b></span><span>LOCAL SIMULATION <i></i> FIELD CONSOLE</span></footer>
+    <footer class="shell-footer"><span>FlytBase · Incident management</span></footer>
   </main>
-  <dialog id="dialog"><div class="dialog-head"><div><div class="overline" id="dialog-kicker">WORKSPACE</div><h2 id="dialog-title"></h2></div><button class="close-button" id="dialog-close" aria-label="Close dialog"><svg class="icon"><use href="#i-close"/></svg></button></div><div id="dialog-body"></div></dialog>
+  <dialog id="map-dialog" aria-label="Expanded operational map"></dialog>
+  <dialog id="dialog"><div class="dialog-head"><div><div class="overline" id="dialog-kicker" hidden></div><h2 id="dialog-title"></h2></div><button class="close-button" id="dialog-close" aria-label="Close dialog"><svg class="icon"><use href="#i-close"/></svg></button></div><div id="dialog-body"></div></dialog>
   <div id="toast" role="status" class="toast" hidden></div>
   <script src="/socket.io/socket.io.js"></script>
   <script type="module" src="/app.js"></script>

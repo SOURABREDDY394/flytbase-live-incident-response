@@ -1,9 +1,11 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Walkthrough studio · FlytBase Response</title>
-<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/atlas.css">
+<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/workspace.css">
 <style>
 .record-shell{max-width:1120px;margin:auto;padding:32px 22px 60px}
+.record-shell .room-heading{margin:8px 0 14px}.record-shell h1{font-size:clamp(28px,4vw,42px)}
+.record-step{font-size:12px;font-weight:600;color:var(--muted)}
 .record-grid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(260px,.8fr);gap:18px;align-items:start}
 .record-video{width:100%;aspect-ratio:16/9;display:block;background:#101716;border-radius:10px;object-fit:contain}
 .record-body{padding:20px}.record-body h2{margin:8px 0 12px}.record-body p{color:var(--muted);margin:8px 0 14px}
@@ -14,7 +16,7 @@
 </style></head>
 <body><main class="record-shell">
 <a href="/" class="text-button" target="_blank" rel="noreferrer">Open incident room ↗</a>
-<div class="room-heading"><div><div class="eyebrow">WALKTHROUGH STUDIO</div><h1>Record your walkthrough</h1><p class="subtitle">Capture the incident room and narrate in your own voice.</p></div></div>
+<div class="room-heading"><div><h1>Record your walkthrough</h1><p class="subtitle">Capture the incident room and narrate in your own voice.</p></div></div>
 <div class="record-grid">
 <section class="panel record-body">
 <video id="preview" class="record-video" playsinline muted controls></video>
@@ -24,7 +26,7 @@
 <p>Recordings stay in this browser until you download them. Review the result and upload it to a service that provides a public link.</p>
 <a class="text-button" href="/artifacts/FlytBase-Walkthrough-Draft.mp4" download>Download silent visual preview ↓</a>
 </section>
-<aside class="panel record-body"><div class="overline" id="cue-count">SPEAKING GUIDE</div><h2 id="cue-title">Loading guide</h2><div id="cue-text"></div>
+<aside class="panel record-body"><div class="record-step" id="cue-count">Speaking guide</div><h2 id="cue-title">Loading guide</h2><div id="cue-text"></div>
 <div class="record-actions"><button id="previous" class="button secondary" disabled>Previous</button><button id="next" class="button secondary">Next section</button></div>
 <p>Use your own words and leave time for the fault demonstration.</p>
 <a href="/artifacts/Loom-Walkthrough.txt" download class="text-button">Download full script ↓</a></aside>
