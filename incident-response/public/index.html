@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101716">
+  <title>Incident room · FlytBase Response</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-mark" viewBox="0 0 32 32"><path d="M3 8h17l9-5-6 10H8zM3 15h14l8-4-6 9H8zM3 22h10l7-4-6 10H8z" fill="currentColor"/></symbol>
+    <symbol id="i-map" viewBox="0 0 24 24"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-7M3 4v5h5m4-2v5l4 2"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m9 12 2 2 4-5M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-2 2m3 5a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l2-2"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></symbol>
+    <symbol id="i-drone" viewBox="0 0 24 24"><path d="m8 8 8 8m0-8-8 8M9 10l3-2 3 2v4l-3 2-3-2z"/><circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="18" r="3"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 0 1 14 0z"/><circle cx="12" cy="10" r="2"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="m3 4 18 8-18 8 4-8zM7 12h14"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2m1-15a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5v1"/></symbol>
+    <symbol id="i-video" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/></symbol>
+    <symbol id="i-battery" viewBox="0 0 24 24"><rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 10v4M6 10h9v4H6z"/></symbol>
+    <symbol id="i-alt" viewBox="0 0 24 24"><path d="M12 3v18m-4-14 4-4 4 4M8 17l4 4 4-4M4 12h3m10 0h3"/></symbol>
+    <symbol id="i-speed" viewBox="0 0 24 24"><path d="M4 18a9 9 0 1 1 16 0zM12 13l5-5"/><circle cx="12" cy="13" r="1"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-attach" viewBox="0 0 24 24"><path d="m8 13 7-7a3 3 0 0 1 4 4l-9 9a5 5 0 0 1-7-7l9-9m-5 12 8-8"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 8a8 8 0 0 0-14-2L3 9m0-6v6h6m-5 7a8 8 0 0 0 14 2l3-3m0 6v-6h-6"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="m3 8 9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+  </svg>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="FlytBase home"><svg class="brand-mark"><use href="#i-mark"/></svg><span>FlytBase</span></a>
+    <span class="brand-divider"></span><span class="product-label">Response workspace</span>
+    <nav class="nav" aria-label="Workspace views">
+      <button class="nav-item active" data-view="live"><svg class="icon"><use href="#i-map"/></svg>Live room</button>
+      <button class="nav-item" data-view="history"><svg class="icon"><use href="#i-history"/></svg>History</button>
+      <button class="nav-item" data-view="validation"><svg class="icon"><use href="#i-check"/></svg>Validation</button>
+    </nav>
+    <div class="top-actions">
+      <span class="connection" id="connection"><i></i><span>Connecting</span></span>
+      <button class="submit-button" id="submit-open">Submit <svg class="icon"><use href="#i-arrow"/></svg></button>
+    </div>
+  </header>
+  <main class="shell">
+    <section class="room-heading">
+      <div>
+        <div class="eyebrow"><span class="eyeline"></span> FIELD OPERATIONS <span class="slash">/</span> RESPONSE CONSOLE</div>
+        <h1 id="page-title">Incident room <span id="room-state" class="state-pill"><i></i>Active</span></h1>
+        <p class="subtitle"><span id="room-title">West Industrial Park</span><span class="sep">/</span><span id="room-id" class="mono">DEMO</span></p>
+      </div>
+      <div class="heading-actions">
+        <div class="elapsed"><span class="micro">INCIDENT ELAPSED</span><strong id="elapsed">00:00:00</strong></div>
+        <button class="button secondary" id="room-manage"><svg class="icon"><use href="#i-users"/></svg>Room options</button>
+        <button class="button primary" id="invite"><svg class="icon"><use href="#i-link"/></svg>Invite</button>
+      </div>
+    </section>
+
+    <section id="live-view" class="view">
+      <div class="workspace">
+        <article class="panel map-panel">
+          <div class="panel-head">
+            <div class="section-title"><span class="index">01</span><div><div class="overline">SITUATIONAL VIEW</div><h2>Operational map</h2></div></div>
+            <button class="button compact" id="mark-start"><svg class="icon"><use href="#i-pin"/></svg>Place marker</button>
+          </div>
+          <div id="map-viewport" class="map-viewport" tabindex="0" aria-label="Operational map. Use map controls or place a marker.">
+            <div id="map-world" class="map-world">
+              <img src="/site-imagery.jpg" alt="" draggable="false" class="map-image">
+              <div class="map-shade"></div><div class="map-grid"></div>
+              <svg id="map-shapes" class="map-shapes" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
+              <div id="map-points" class="map-points"></div>
+            </div>
+            <div class="map-corner"><span class="map-cross">✳</span><div><b>SITE GRID</b><small>18.5613° N · 73.6967° E</small></div></div>
+            <div class="map-tools">
+              <button id="zoom-in" aria-label="Zoom in"><svg class="icon"><use href="#i-plus"/></svg></button>
+              <button id="zoom-out" aria-label="Zoom out"><svg class="icon"><use href="#i-minus"/></svg></button>
+              <button id="map-reset" aria-label="Reset map view"><svg class="icon"><use href="#i-target"/></svg></button>
+            </div>
+            <div id="map-hint" class="map-hint" hidden></div>
+            <div class="map-scale"><span></span><small id="scale-label">250 m</small></div>
+            <div class="attribution">Imagery © Esri and contributors</div>
+          </div>
+          <div class="map-footer">
+            <div class="legend"><span><b class="legend-drone"></b> Drones</span><span><b class="legend-person"></b> Participants</span><span><b class="legend-marker"></b> Markers</span></div>
+            <span id="map-count" class="mono quiet">0 objects</span>
+          </div>
+        </article>
+        <article class="panel drone-panel">
+          <div class="panel-head">
+            <div class="section-title"><span class="index">02</span><div><div class="overline">AIRBORNE ASSETS</div><h2>Drone detail</h2></div></div>
+            <span class="asset-count mono" id="asset-count">00</span>
+          </div>
+          <div class="drone-content">
+            <div class="drone-select-row">
+              <label for="drone-select" class="micro">SELECT DRONE</label>
+              <select id="drone-select" aria-label="Select drone"><option>Waiting for drones</option></select>
+            </div>
+            <div id="video-frame" class="video-frame">
+              <video id="drone-video" autoplay muted playsinline loop></video>
+              <div class="video-tint"></div>
+              <div class="video-top"><span class="video-label"><svg class="icon"><use href="#i-video"/></svg> CAMERA FEED</span><span id="video-state" class="feed-state">Unavailable</span></div>
+              <button id="expand-video" class="video-expand" aria-label="Expand video"><svg class="icon"><use href="#i-expand"/></svg></button>
+              <div class="video-caption" id="video-caption">Awaiting feed</div>
+            </div>
+            <div class="telemetry" id="telemetry">
+              <div class="metric"><span><svg class="icon"><use href="#i-battery"/></svg>Battery</span><strong id="metric-battery">—</strong><small id="battery-age">Unavailable</small></div>
+              <div class="metric"><span><svg class="icon"><use href="#i-alt"/></svg>Altitude</span><strong id="metric-altitude">—</strong><small id="altitude-age">Unavailable</small></div>
+              <div class="metric"><span><svg class="icon"><use href="#i-speed"/></svg>Speed</span><strong id="metric-speed">—</strong><small id="speed-age">Unavailable</small></div>
+            </div>
+            <div class="detail-line"><span id="telemetry-state" class="status-text">Unavailable</span><button id="fields-toggle" class="text-button" aria-expanded="false">All fields <span>↗</span></button></div>
+            <div class="asset-meta"><div><span>Flight state</span><b id="flight-state">—</b></div><div><span>Position</span><b id="drone-position">—</b></div></div>
+            <div id="all-fields" class="all-fields" hidden></div>
+          </div>
+        </article>
+      </div>
+      <div class="lower-grid">
+        <article class="panel comms-panel">
+          <div class="panel-head">
+            <div class="section-title"><span class="index">03</span><div><div class="overline">ROOM ACTIVITY</div><h2>Communications</h2></div></div>
+            <div class="segmented" role="tablist" aria-label="Communications">
+              <button class="selected" id="chat-tab" role="tab" aria-selected="true">Chat</button>
+              <button id="people-tab" role="tab" aria-selected="false">People <span id="people-count">0</span></button>
+            </div>
+          </div>
+          <div id="chat-pane">
+            <div class="messages" id="messages" aria-live="polite"></div>
+            <div id="pending-messages" class="pending-messages" role="status" hidden></div>
+            <form class="composer" id="chat-form">
+              <div class="composer-tools"><label for="recipient">Send to</label><select id="recipient"><option value="all">Everyone</option></select>
+                <label class="attach-label" for="photo-input" title="Share site photo"><svg class="icon"><use href="#i-attach"/></svg> Share photo</label>
+                <input id="photo-input" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+              </div>
+              <div class="compose-row"><input id="chat-input" maxlength="1500" placeholder="Message the room…" aria-label="Message"><button class="primary icon-button" aria-label="Send message"><svg class="icon"><use href="#i-send"/></svg></button></div>
+            </form>
+          </div>
+          <div id="people-pane" hidden><div class="people-list" id="people-list"></div><button class="button secondary" id="share-location"><svg class="icon"><use href="#i-pin"/></svg>Set my map location</button><button class="button secondary" id="device-location">Use device location</button></div>
+        </article>
+        <article class="panel recent-panel">
+          <div class="panel-head">
+            <div class="section-title"><span class="index">04</span><div><div class="overline">INCIDENT RECORD</div><h2>Recent activity</h2></div></div>
+          </div>
+          <div id="recent-events" class="event-list"></div>
+          <button class="text-button view-history" data-view="history">View full history <svg class="icon"><use href="#i-arrow"/></svg></button>
+        </article>
+      </div>
+    </section>
+    <section id="history-view" class="view panel alternate-view" hidden>
+      <div class="panel-head"><div class="section-title"><span class="index">01</span><div><div class="overline">CHRONOLOGICAL RECORD</div><h2>Incident history</h2></div></div>
+        <input id="history-search" class="search" placeholder="Search the record" aria-label="Search history"></div>
+      <div id="history-summary" class="history-summary"></div><div id="history-events" class="event-list full-events"></div>
+    </section>
+    <section id="validation-view" class="view" hidden>
+      <div class="validation-grid">
+        <article class="panel lab-panel">
+          <div class="panel-head"><div class="section-title"><span class="index">01</span><div><div class="overline">CONTROLLED EXPERIMENTS</div><h2>Fault injection</h2></div></div></div>
+          <p class="panel-copy">Switch on a realistic product defect, then run the same browser checks. The checker receives no fault flags.</p>
+          <div id="fault-controls" class="fault-controls"></div>
+          <button class="button secondary" id="clear-faults">Clear injected bugs</button>
+        </article>
+        <article class="panel results-panel">
+          <div class="panel-head"><div class="section-title"><span class="index">02</span><div><div class="overline">BROWSER EVIDENCE</div><h2>Validation run</h2></div></div>
+            <button class="button primary" id="run-validation"><svg class="icon"><use href="#i-check"/></svg>Run checks</button></div>
+          <p class="panel-copy">A real browser exercises the room. Rendered values are compared with the room API, Cockpit socket data and simulator snapshots.</p>
+          <div id="validation-results" class="results"><div class="empty-state">Run checks to collect a reproducible report.</div></div>
+        </article>
+      </div>
+    </section>
+    <footer class="shell-footer"><span>FlytBase <b>Response workspace</b></span><span>LOCAL SIMULATION <i></i> FIELD CONSOLE</span></footer>
+  </main>
+  <dialog id="dialog"><div class="dialog-head"><div><div class="overline" id="dialog-kicker">WORKSPACE</div><h2 id="dialog-title"></h2></div><button class="close-button" id="dialog-close" aria-label="Close dialog"><svg class="icon"><use href="#i-close"/></svg></button></div><div id="dialog-body"></div></dialog>
+  <div id="toast" role="status" class="toast" hidden></div>
+  <script src="/socket.io/socket.io.js"></script>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

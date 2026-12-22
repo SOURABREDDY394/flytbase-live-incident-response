@@ -1,0 +1,96 @@
+{
+  "runId": "20261222T200225782",
+  "at": "2026-12-22T20:03:33.499Z",
+  "summary": "13 of 14 browser checks passed",
+  "checks": [
+    {
+      "name": "Visual UI and phone layout",
+      "pass": true,
+      "detail": "Desktop and 390 px phone layouts render without horizontal overflow.",
+      "evidence": "20261222T200225782-01-responsive.png"
+    },
+    {
+      "name": "Start an incident and join twice quickly",
+      "pass": true,
+      "detail": "2 visible participants match the room API after two rapid Join actions.",
+      "evidence": "20261222T200225782-02-join.png"
+    },
+    {
+      "name": "Shared chat and map annotation",
+      "pass": true,
+      "detail": "A second browser received the message and the exact map marker once.",
+      "evidence": "20261222T200225782-03-collaboration.png"
+    },
+    {
+      "name": "Direct message and receipt",
+      "pass": true,
+      "detail": "The addressed participant received the message and the sender saw its read receipt.",
+      "evidence": "20261222T200225782-03b-direct.png"
+    },
+    {
+      "name": "Offline message survives reconnection",
+      "pass": true,
+      "detail": "A message queued offline reached the second browser exactly once after reconnecting.",
+      "evidence": "20261222T200225782-03c-recovery.png"
+    },
+    {
+      "name": "Map and telemetry agree with simulator",
+      "pass": true,
+      "detail": "4 map positions agree with socket projection and live simulator values; altitude 0 m.",
+      "evidence": "20261222T200225782-04-map.png"
+    },
+    {
+      "name": "Moving simulator data reaches the map",
+      "pass": true,
+      "detail": "The simulator moved 20 m; socket position and displayed altitude followed.",
+      "evidence": "20261222T200225782-04b-moving.png"
+    },
+    {
+      "name": "Camera selection follows the drone",
+      "pass": true,
+      "detail": "Selected Drone 2 requested its own WHEP URL and advanced from 0.4s to 1.6s.",
+      "evidence": "20261222T200225782-05-video.png"
+    },
+    {
+      "name": "Old telemetry is visibly stale",
+      "pass": true,
+      "detail": "After 8s without telemetry, the screen says Stale · 8s old.",
+      "evidence": "20261222T200225782-06-stale.png"
+    },
+    {
+      "name": "Frozen video is not labelled live",
+      "pass": true,
+      "detail": "During the stopped stream, the camera label changed to Disconnected.",
+      "evidence": "20261222T200225782-07-freeze.png"
+    },
+    {
+      "name": "Reconnect preserves one copy of each event",
+      "pass": false,
+      "detail": "History contains duplicate event IDs: [\"a3dd3322-7cf6-4a6f-a050-9dce8c74f9d4:13\"]\n\n19 !== 20\n",
+      "evidence": "20261222T200225782-08-reconnect.png"
+    },
+    {
+      "name": "Keyboard navigation and ordered history",
+      "pass": true,
+      "detail": "Primary views work by keyboard; the incident record has increasing IDs and timestamps.",
+      "evidence": "20261222T200225782-08b-history.png"
+    },
+    {
+      "name": "Short running-session stability",
+      "pass": true,
+      "detail": "714 browser animation frames over four seconds with live data and two participants.",
+      "evidence": "20261222T200225782-08c-stability.png"
+    },
+    {
+      "name": "Close incident and retain a read-only record",
+      "pass": true,
+      "detail": "Closure is recorded and the live invitation is disabled.",
+      "evidence": "20261222T200225782-09-closed.png"
+    }
+  ],
+  "traces": [
+    "20261222T200225782-owner-trace.zip",
+    "20261222T200225782-observer-trace.zip"
+  ],
+  "roomId": "a3dd3322-7cf6-4a6f-a050-9dce8c74f9d4"
+}

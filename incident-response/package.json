@@ -1,0 +1,19 @@
+{
+  "name": "flytbase-incident-room",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "local": "node tools/run-local.mjs",
+    "test": "node tests/runner.mjs",
+    "capture": "node tools/capture.mjs"
+  },
+  "dependencies": {
+    "socket.io": "^4.8.1",
+    "socket.io-client": "^4.8.1"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1"
+  }
+}

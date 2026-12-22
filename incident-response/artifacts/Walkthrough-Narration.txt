@@ -1,0 +1,20 @@
+00:00–00:18  The problem
+This is my Live Incident Response prototype. It brings a changing incident into one room, so an operator and a field participant can refer to the same map, camera and conversation.
+
+00:18–00:48  Product architecture
+The FlytBase simulator publishes drone telemetry through the starter Cockpit. My room bridge subscribes to those socket topics and shares a compact view with each browser. The selected drone drives both its camera stream and its detail panel. A separate room record stores messages, markers, presence and periodic telemetry checkpoints.
+
+00:48–01:15  Directing the build
+I used one Codex session and split the work into passes. First I connected the starter data, then built the room experience, then added a browser checker. I used the requirements to define what each pass should prove. The implementation and the checker were exercised against the running app.
+
+01:15–01:45  The testing approach
+The checker opens two real browser sessions. It reads what the user sees, then compares that with the room API, the socket-derived view and the simulator snapshot. It checks map positions independently and watches video progress. Time tolerances account for updates arriving between observations.
+
+01:45–02:45  Live fault demonstration
+Here is the room with a selected drone and the live camera. I can switch to another drone and see its own feed. In Validation, I turn on double join and stale data shown as live. The checker runs the same workflow without reading either switch. It finds the duplicate participant after rapid joining. It also drops telemetry and sees that the screen calls old data live. The report links to the browser evidence. I clear the switches after the demonstration.
+
+02:45–03:14  Why these defects
+I chose three defects that can mislead people at different moments. Double join corrupts presence, stale telemetry creates a false sense of freshness, and duplicate replay distorts the record after reconnecting. The checks compare meaning and identity across sources. A healthy run should produce no failures.
+
+03:14–03:40  Next steps
+The current version uses local JSON storage and name-only joining. With two more weeks I would add a production access model, durable storage, longer network and load trials, and testing with responders on real phones. I would measure latency before claiming production readiness.

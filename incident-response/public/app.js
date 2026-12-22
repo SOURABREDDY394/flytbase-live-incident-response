@@ -1,0 +1,577 @@
+import { project, unproject, freshness } from './geo.js';
+import { playFeed } from './whep.js';
+
+const $ = id => document.getElementById(id);
+const icon = name => '<svg class="icon" aria-hidden="true"><use href="#i-' + name + '"/></svg>';
+const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const initials = name => String(name || '?').split(/\s+/).slice(0,2).map(s => s[0]).join('').toUpperCase();
+const clock = at => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const age = at => !Number.isFinite(at) ? 'No data' : Math.max(0, Math.round((Date.now() - at) / 1000)) + 's old';
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+const queryRoom = new URLSearchParams(location.search).get('room');
+const personId = sessionStorage.getItem('incident.person') || crypto.randomUUID();
+sessionStorage.setItem('incident.person', personId);
+let name = sessionStorage.getItem('incident.name') || (queryRoom ? '' : 'Site operator');
+let roomId = queryRoom || 'demo', room = null, source = { drones: [], connected: false };
+let flags = { doubleJoin: false, staleLive: false, duplicateReplay: false };
+let joined = false, joinRequested = !queryRoom, connectedOnce = false, pending = 0, attempts = 0;
+let extraJoin = false, replayId = null, selected = null, view = 'live', commTab = 'chat';
+let mediaKey = '', stopFeed = null, mediaState = 'unavailable', lastFrame = 0, lastProgress = 0;
+let frameGeneration = 0;
+let zoom = 2.1, pan = {x:0,y:0}, placement = null, points = [], context = null, dragging = null;
+let toastTimer, report = null, validating = false;
+let locationWatch = null, lastLocationSend = 0;
+let outbox = JSON.parse(sessionStorage.getItem('incident.outbox') || '[]'), flushing = false;
+const socket = io({ autoConnect: false, reconnection: true, reconnectionDelay: 1000, reconnectionDelayMax: 5000 });
+
+async function api(url, data) {
+  const res = await fetch(url, data === undefined ? {} : { method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify(data) });
+  const json = await res.json();
+  if (!res.ok) throw new Error(json.error || 'Request failed');
+  return json;
+}
+function toast(message) {
+  $('toast').textContent = message; $('toast').hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').hidden = true, 3200);
+}
+function dialog(title, html, kicker = 'WORKSPACE') {
+  $('dialog-title').textContent = title; $('dialog-kicker').textContent = kicker; $('dialog-body').innerHTML = html;
+  if (!$('dialog').open) $('dialog').showModal();
+}
+function closeDialog() { if ($('dialog').open) $('dialog').close(); }
+$('dialog-close').onclick = closeDialog;
+function action(payload) {
+  return new Promise((resolve, reject) => {
+    if (!socket.connected || !joined) return reject(new Error('Join the live room first'));
+    socket.timeout(5000).emit('room:action', payload, (err, result) => {
+      if (err || result?.error) reject(new Error(result?.error || 'Connection interrupted'));
+      else resolve(result);
+    });
+  });
+}
+async function safely(fn) { try { await fn(); } catch (e) { toast(e.message); } }
+async function joinRoom() {
+  if (!name.trim()) return toast('Enter your name to join');
+  if (pending && !flags.doubleJoin) return;
+  const attempt = ++attempts;
+  pending++;
+  if ($('join-submit') && !flags.doubleJoin) $('join-submit').disabled = true;
+  await delay(180);
+  if (!socket.connected) { pending--; toast('Waiting for the room connection'); return; }
+  socket.timeout(5000).emit('room:join', { roomId, personId, name, role:'Participant' }, (err, result) => {
+    pending--;
+    if (err || result?.error) {
+      if ($('join-submit')) $('join-submit').disabled = false;
+      toast(result?.error || 'Unable to join'); return;
+    }
+    if (flags.doubleJoin && attempt > 1 && pending > 0) extraJoin = true;
+    // A second in-flight join may arrive after the first acknowledgement.
+    if (flags.doubleJoin && attempt > 1 && joinRequested) extraJoin = true;
+    joined = true; joinRequested = true;
+    sessionStorage.setItem('incident.name', name);
+    room = result.room; closeDialog(); renderRoom(); void flushOutbox();
+  });
+}
+function joinDialog() {
+  attempts = 0;
+  dialog('Join incident', '<p>Enter a display name to join this incident room.</p><label class="dialog-field">Display name<input id="join-name" maxlength="40" placeholder="Your name" value="' + esc(name) + '"></label><button class="button primary" id="join-submit">Join room</button>', 'INCIDENT ACCESS');
+  const submit = () => {
+    name = $('join-name').value.trim();
+    void joinRoom();
+  };
+  $('join-submit').onclick = submit;
+  $('join-name').onkeydown = e => { if (e.key === 'Enter') submit(); };
+}
+socket.on('connect', () => {
+  const reconnect = connectedOnce; connectedOnce = true;
+  $('connection').classList.remove('off'); $('connection').querySelector('span').textContent = 'Connected';
+  if (reconnect && flags.duplicateReplay && room?.events?.length) replayId = room.events.at(-1).id;
+  if (joinRequested) { attempts = 0; void joinRoom(); }
+});
+socket.on('disconnect', () => {
+  joined = false;
+  $('connection').classList.add('off'); $('connection').querySelector('span').textContent = 'Reconnecting';
+  renderSource();
+});
+window.addEventListener('offline', () => socket.disconnect());
+window.addEventListener('online', () => socket.connect());
+socket.on('room', data => {
+  if (data.id !== roomId) return;
+  room = data; renderRoom();
+});
+socket.on('source', data => { source = data; renderSource(); });
+socket.on('lab:flags', data => {
+  flags = data;
+  if (!flags.doubleJoin) extraJoin = false;
+  if (!flags.duplicateReplay) replayId = null;
+  renderFaults(); renderRoom(); renderSource();
+});
+socket.on('validation:done', data => { report = data; validating = false; renderResults(); });
+
+function renderRoom() {
+  if (!room) return;
+  $('room-title').textContent = room.title;
+  $('room-id').textContent = room.id === 'demo' ? 'DEMO' : room.id.slice(0,8).toUpperCase();
+  $('room-state').className = 'state-pill' + (room.endedAt ? ' closed' : '');
+  $('room-state').innerHTML = '<i></i>' + (room.endedAt ? 'Closed' : 'Active');
+  $('invite').disabled = !!room.endedAt;
+  $('chat-form').hidden = !!room.endedAt;
+  $('mark-start').disabled = !!room.endedAt;
+  $('share-location').disabled = !!room.endedAt;
+  $('device-location').disabled = !!room.endedAt;
+  if (room.endedAt) stopLocationWatch();
+  renderMap(); renderComms(); renderHistory(); updateElapsed();
+}
+function roomDrones() {
+  if (!room) return [];
+  const snapshot = room.endedAt && room.closedSource ? room.closedSource : source;
+  return snapshot.drones.filter(d => room.droneIds.includes(d.id)).map(d => room.endedAt ? {...d,status:'Disconnected',video:{enabled:false}} : d);
+}
+function visibleState(status) {
+  return flags.staleLive && status === 'Stale' ? 'Live' : status;
+}
+function mapButton(kind, id, lat, lon, symbol, label, extra = '') {
+  const [x,y] = project(lat,lon);
+  if (x < -2 || x > 102 || y < -2 || y > 102) return '';
+  return '<button class="map-point ' + kind + ' ' + extra + '" data-kind="' + kind + '" data-id="' + esc(id) +
+    '" style="left:' + x.toFixed(4) + '%;top:' + y.toFixed(4) + '%" aria-label="' + esc(label || id) + '">' +
+    '<span class="point-symbol">' + symbol + '</span>' + (label ? '<span class="point-label">' + esc(label) + '</span>' : '') + '</button>';
+}
+function shapePoints(marker) {
+  if (marker.type !== 'area' || marker.points.length < 2) return [];
+  const [[a,b],[c,d]] = marker.points;
+  return [[a,b],[a,d],[c,d],[c,b]].map(([lat,lon]) => project(lat,lon).join(',')).join(' ');
+}
+function renderMap() {
+  if (!room) return;
+  const drones = roomDrones(), people = room.participants.filter(p =>
+    p.demo || p.state !== 'disconnected' || Date.now() - (p.disconnectedAt || p.locationAt) < 15000);
+  let html = '', shapes = '';
+  for (const d of drones) {
+    const p = d.position?.position;
+    if (!p) continue;
+    const n = d.id.replace('drone-','');
+    html += mapButton('drone',d.id,p.latitude,p.longitude,icon('drone'),d.id === selected ? d.name : 'D' + n,d.id === selected ? 'selected' : '');
+    if (d.id === selected) {
+      const [x,y] = project(p.latitude,p.longitude);
+      shapes += '<ellipse cx="' + x + '" cy="' + y + '" rx="2.1" ry="4.2" fill="#e5be7f" fill-opacity=".12" stroke="#e5be7f" stroke-width=".18"/>';
+    }
+  }
+  const list = extraJoin ? [...people, ...people.filter(p => p.id === personId)] : people;
+  for (const p of list) {
+    const state = p.state === 'connected' && (p.demo || Date.now() - p.locationAt <= 6000) ? 'connected' : p.state === 'disconnected' ? 'disconnected' : 'stale';
+    html += mapButton('person',p.id,p.latitude,p.longitude,esc(initials(p.name)),p.id === personId ? 'You' : p.name.split(' ')[0],state);
+  }
+  for (const m of room.markers.filter(m => !m.replacedAt)) {
+    const shape = shapePoints(m);
+    if (shape) shapes += '<polygon points="' + shape + '" fill="#d1a46e" fill-opacity=".15" stroke="#e6b77d" stroke-width=".35" stroke-dasharray="1 .6"/>';
+    if (m.points[0]) html += mapButton('marker',m.id,m.points[0][0],m.points[0][1],icon(m.type === 'area' ? 'layers' : 'pin'),m.label);
+  }
+  if ($('map-shapes').dataset.signature !== shapes) {
+    $('map-shapes').innerHTML = shapes; $('map-shapes').dataset.signature = shapes;
+  }
+  if ($('map-points').dataset.signature !== html) {
+    const focused = document.activeElement?.closest('[data-kind]');
+    const focusKey = focused && {kind:focused.dataset.kind,id:focused.dataset.id};
+    $('map-points').innerHTML = html; $('map-points').dataset.signature = html;
+    if (focusKey) [...$('map-points').querySelectorAll('[data-kind]')]
+      .find(b => b.dataset.kind === focusKey.kind && b.dataset.id === focusKey.id)?.focus({preventScroll:true});
+  }
+  $('map-count').textContent = (drones.length + list.length + room.markers.filter(m => !m.replacedAt).length) + ' objects';
+}
+$('map-points').onclick = e => {
+  const b = e.target.closest('[data-kind]'); if (!b || placement) return;
+  e.stopPropagation();
+  if (b.dataset.kind === 'drone') { selected = b.dataset.id; renderSource(); renderMap(); return; }
+  if (b.dataset.kind === 'person') {
+    const p = room.participants.find(p => p.id === b.dataset.id); if (!p) return;
+    dialog(p.name, '<p>' + esc(p.role) + ' · ' + esc(p.state) + '</p><p>Location last reported ' + age(p.locationAt) + '.</p><button class="button primary" id="message-person">Message participant</button>', 'PARTICIPANT');
+    $('message-person').onclick = () => { closeDialog(); setView('live'); setComms('chat'); $('recipient').value = p.id; $('chat-input').focus(); $('chat-form').scrollIntoView({behavior:'smooth',block:'center'}); };
+  } else {
+    const m = room.markers.find(m => m.id === b.dataset.id); if (!m) return;
+    dialog(m.label, '<p>' + esc(m.type === 'area' ? 'Area' : 'Point') + ' marked by ' + esc(m.actor) + ' at ' + clock(m.at) + '.</p><div class="dialog-actions"><button class="button secondary" id="update-marker">Update marker</button><button class="button primary" id="context-marker">Discuss marker</button></div>', 'MAP CONTEXT');
+    $('update-marker').disabled = !!room.endedAt;
+    $('update-marker').onclick = () => { closeDialog(); startPlacement('marker', m); };
+    $('context-marker').onclick = () => { context = { markerId:m.id, label:m.label }; closeDialog(); setComms('chat'); setView('live'); updateContext(); $('chat-input').focus(); $('chat-form').scrollIntoView({behavior:'smooth',block:'center'}); };
+  }
+};
+function updateTransform() {
+  $('map-world').style.setProperty('--map-zoom',zoom);
+  $('map-world').style.transform = 'translate(' + pan.x + '%, ' + pan.y + '%) scale(' + zoom + ')';
+  const width = $('map-viewport').clientWidth || 900;
+  const meters = 70 * 1536 / width * 2.26 / zoom;
+  $('scale-label').textContent = Math.max(25,Math.round(meters / 25) * 25) + ' m';
+}
+function setZoom(v) {
+  zoom = Math.max(1,Math.min(3,v));
+  const max = (zoom - 1) * 50;
+  pan.x = Math.max(-max,Math.min(max,pan.x)); pan.y = Math.max(-max,Math.min(max,pan.y));
+  updateTransform();
+}
+$('zoom-in').onclick = () => setZoom(zoom + .5);
+$('zoom-out').onclick = () => setZoom(zoom - .5);
+$('map-reset').onclick = () => { pan = {x:0,y:0}; setZoom(2.1); };
+updateTransform();
+window.addEventListener('resize', updateTransform);
+const map = $('map-viewport');
+map.addEventListener('pointerdown', e => {
+  if (placement || zoom === 1 || e.target.closest('button')) return;
+  dragging = {x:e.clientX,y:e.clientY,px:pan.x,py:pan.y}; map.setPointerCapture(e.pointerId); map.classList.add('dragging');
+});
+map.addEventListener('pointermove', e => {
+  if (!dragging) return;
+  const r = map.getBoundingClientRect(), max = (zoom - 1) * 50;
+  pan.x = Math.max(-max,Math.min(max,dragging.px + (e.clientX-dragging.x)/r.width*100));
+  pan.y = Math.max(-max,Math.min(max,dragging.py + (e.clientY-dragging.y)/r.height*100)); updateTransform();
+});
+map.addEventListener('pointerup', () => { dragging = null; map.classList.remove('dragging'); });
+function startPlacement(type, old = null) {
+  placement = { type, old, shape:old?.type || 'point', label:old?.label || '' }; points = [];
+  if (type === 'marker' && !old) {
+    dialog('Place a map marker', '<p>Choose a point or an area, then select its location on the map.</p><label class="dialog-field">Marker label<input id="marker-label" maxlength="80" placeholder="e.g. Staging point"></label><label class="dialog-field">Shape<select id="marker-shape"><option value="point">Point</option><option value="area">Area</option></select></label><button class="button primary" id="choose-location">Choose location</button>', 'MAP ANNOTATION');
+    $('choose-location').onclick = () => {
+      placement.label = $('marker-label').value.trim() || 'Map note'; placement.shape = $('marker-shape').value;
+      closeDialog(); placementHint();
+    };
+  } else placementHint();
+}
+function placementHint() {
+  map.classList.add('placing'); $('map-hint').hidden = false;
+  $('map-hint').innerHTML = (placement.type === 'location' ? 'Select your location' : placement.shape === 'area' ? 'Select corner ' + (points.length+1) + ' of 2' : 'Select a point') + ' · <button class="text-button" id="cancel-place">Cancel</button>';
+  $('cancel-place').onclick = cancelPlacement;
+}
+function cancelPlacement() { placement = null; points = []; map.classList.remove('placing'); $('map-hint').hidden = true; }
+$('mark-start').onclick = () => startPlacement('marker');
+$('share-location').onclick = () => { setView('live'); startPlacement('location'); map.scrollIntoView({behavior:'smooth',block:'center'}); };
+function stopLocationWatch() {
+  if (locationWatch !== null) navigator.geolocation?.clearWatch(locationWatch);
+  locationWatch = null; $('device-location').textContent = 'Use device location';
+}
+$('device-location').onclick = () => {
+  if (locationWatch !== null) { stopLocationWatch(); return toast('Device location sharing stopped'); }
+  if (!navigator.geolocation) return toast('Location is unavailable on this device');
+  locationWatch = navigator.geolocation.watchPosition(pos => {
+    if (!joined || Date.now() - lastLocationSend < 5000) return;
+    lastLocationSend = Date.now();
+    void safely(() => action({type:'location',latitude:pos.coords.latitude,longitude:pos.coords.longitude}));
+  }, () => { stopLocationWatch(); toast('Location could not be shared'); }, {enableHighAccuracy:false,maximumAge:2000});
+  $('device-location').textContent = 'Stop location sharing';
+};
+map.addEventListener('click', e => {
+  if (!placement || e.target.closest('.map-tools,.map-hint')) return;
+  const r = $('map-world').getBoundingClientRect();
+  const [latitude,longitude] = unproject((e.clientX-r.left)/r.width*100,(e.clientY-r.top)/r.height*100);
+  points.push([latitude,longitude]);
+  if (placement.shape === 'area' && points.length < 2) { placementHint(); return; }
+  const current = placement, chosen = [...points]; cancelPlacement();
+  void safely(async () => {
+    if (current.type === 'location') await action({type:'location',latitude,longitude});
+    else await action({type:'marker',shape:current.shape,label:current.label,points:chosen,replaceId:current.old?.id});
+    toast(current.type === 'location' ? 'Location shared' : 'Marker shared with the room');
+  });
+});
+
+function setVideo(d) {
+  const video = $('drone-video'), v = d?.video;
+  const key = d?.id + '|' + (v?.enabled ? v.url : 'off');
+  if (key === mediaKey) return;
+  mediaKey = key;
+  if (stopFeed) { stopFeed(); stopFeed = null; }
+  video.pause(); video.removeAttribute('src'); video.srcObject = null; video.load();
+  lastFrame = 0; lastProgress = 0; mediaState = 'unavailable';
+  const generation = ++frameGeneration;
+  if ('requestVideoFrameCallback' in video) {
+    const frame = () => {
+      if (generation !== frameGeneration) return;
+      lastProgress = Date.now();
+      video.requestVideoFrameCallback(frame);
+    };
+    video.requestVideoFrameCallback(frame);
+  }
+  if (v?.enabled && v.url) {
+    mediaState = 'connecting';
+    stopFeed = playFeed(v.url, video, state => { mediaState = state; updateVideoState(); });
+  }
+  $('video-caption').textContent = d ? d.name.toUpperCase() + ' / CAMERA 01' : 'NO CAMERA SOURCE';
+}
+function updateVideoState() {
+  const video = $('drone-video'), now = Date.now();
+  if (!('requestVideoFrameCallback' in video) && video.readyState >= 2 && video.currentTime !== lastFrame) {
+    lastFrame = video.currentTime; lastProgress = now;
+  }
+  let s = mediaState === 'playing' ? freshness(lastProgress || NaN, now, source.connected && socket.connected && joined) : mediaState === 'unavailable' ? 'Unavailable' : 'Disconnected';
+  $('video-state').textContent = s; $('video-state').className = 'feed-state ' + s.toLowerCase();
+}
+function renderSource() {
+  const drones = roomDrones();
+  if (!drones.some(d => d.id === selected)) selected = drones[0]?.id || null;
+  const select = $('drone-select'), options = drones.map(d => '<option value="' + esc(d.id) + '">' + esc(d.name) + '</option>').join('');
+  if (select.dataset.options !== options) {
+    select.innerHTML = options || '<option>Waiting for drones</option>'; select.dataset.options = options;
+  }
+  if (selected) select.value = selected;
+  $('asset-count').textContent = String(drones.length).padStart(2,'0');
+  const d = drones.find(d => d.id === selected), p = d?.position;
+  const status = visibleState(!socket.connected || !joined ? (p ? 'Disconnected' : 'Unavailable') : d?.status || 'Unavailable');
+  const alt = p?.position?.height, speed = p?.speed?.horizontal, battery = d?.fields?.battery?.value?.percent;
+  const shownAlt = flags.staleLive && d?.status === 'Stale' && Number.isFinite(alt) ? alt + 12 : alt;
+  $('metric-battery').textContent = Number.isFinite(battery) ? Math.round(battery) + '%' : '—';
+  $('metric-altitude').textContent = Number.isFinite(shownAlt) ? Math.round(shownAlt) + ' m' : '—';
+  $('metric-speed').textContent = Number.isFinite(speed) ? Math.round(speed) + ' m/s' : '—';
+  const connected = source.connected && socket.connected && joined && !room?.endedAt;
+  for (const [id,at] of [['battery-age',d?.fields?.battery?.at],['altitude-age',d?.positionAt],['speed-age',d?.positionAt]]) {
+    const label = visibleState(freshness(at,Date.now(),connected));
+    $(id).textContent = label; $(id).classList.toggle('old',label !== 'Live');
+  }
+  $('flight-state').textContent = (d?.fields?.flight_status?.value?.flight_status || '—').replaceAll('_',' ');
+  $('drone-position').textContent = p?.position ? p.position.latitude.toFixed(5) + ', ' + p.position.longitude.toFixed(5) : '—';
+  $('telemetry-state').textContent = status + (d?.positionAt ? ' · ' + age(d.positionAt) : '');
+  $('telemetry-state').className = 'status-text ' + status.toLowerCase();
+  setVideo(d); updateVideoState(); renderMap();
+  if (!$('all-fields').hidden) renderFields(d);
+}
+function renderFields(d) {
+  if (!d) { $('all-fields').textContent = 'No telemetry available'; return; }
+  const rows = [];
+  function flatten(label, value) {
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      for (const [k,v] of Object.entries(value)) flatten(label + '.' + k,v);
+    } else rows.push([label, typeof value === 'object' ? JSON.stringify(value) : String(value)]);
+  }
+  for (const [field, sample] of Object.entries(d.fields || {})) {
+    if (field === 'video') continue;
+    rows.push([field, visibleState(freshness(sample.at,Date.now(),source.connected && socket.connected && !room?.endedAt))]);
+    flatten(field,sample.value);
+  }
+  $('all-fields').innerHTML = '<div class="field-row"><b>Flight state</b><span>' + esc(d.fields?.flight_status?.value?.flight_status || 'Unavailable') + '</span></div>' +
+    rows.map(([k,v]) => '<div class="field-row"><span>' + esc(k) + '</span><span>' + esc(v) + '</span></div>').join('');
+}
+$('drone-select').onchange = e => { selected = e.target.value; renderSource(); };
+$('fields-toggle').onclick = () => {
+  const open = $('all-fields').hidden; $('all-fields').hidden = !open;
+  $('fields-toggle').setAttribute('aria-expanded',String(open));
+  if (open) renderFields(roomDrones().find(d => d.id === selected));
+};
+$('expand-video').onclick = () => {
+  dialog('Camera feed', '<p>' + esc(roomDrones().find(d => d.id === selected)?.name || 'Drone') + ' · Live preview</p><div id="expanded-feed"></div>', 'DRONE DETAIL');
+  // Move the existing player to preserve the current stream.
+  const video = $('drone-video'), holder = $('expanded-feed'); holder.append(video); video.classList.add('dialog-video');
+  $('dialog').addEventListener('close', () => {
+    $('video-frame').prepend(video); video.classList.remove('dialog-video');
+  }, {once:true});
+};
+
+function setComms(tab) {
+  commTab = tab;
+  $('chat-pane').hidden = tab !== 'chat'; $('people-pane').hidden = tab !== 'people';
+  for (const t of ['chat','people']) {
+    $(t+'-tab').classList.toggle('selected', t === tab);
+    $(t+'-tab').setAttribute('aria-selected',String(t === tab));
+  }
+  if (tab === 'chat') markReceipts();
+}
+$('chat-tab').onclick = () => setComms('chat');
+$('people-tab').onclick = () => setComms('people');
+function displayedEvents() {
+  const events = [...(room?.events || [])];
+  if (replayId) { const e = events.find(e => e.id === replayId); if (e) events.push(e); }
+  return events;
+}
+function renderComms() {
+  if (!room) return;
+  const people = extraJoin ? [...room.participants,...room.participants.filter(p => p.id === personId)] : room.participants;
+  $('people-count').textContent = people.length;
+  const rec = $('recipient'), previous = rec.value;
+  rec.innerHTML = '<option value="all">Everyone</option>' + room.participants.filter(p => p.id !== personId).map(p => '<option value="' + esc(p.id) + '">' + esc(p.name) + '</option>').join('');
+  if ([...rec.options].some(o => o.value === previous)) rec.value = previous;
+  $('people-list').innerHTML = people.map(p => {
+    const state = p.state === 'connected' && !p.demo && Date.now()-p.locationAt > 6000 ? 'Location stale' : p.state;
+    return '<div class="person-row" data-person-id="' + esc(p.id) + '"><span class="avatar">' + esc(initials(p.name)) + '</span><div><b>' + esc(p.name) + (p.id === personId ? ' (you)' : '') + '</b><small>' + esc(p.role) + ' · ' + esc(state) + (p.demo ? ' · Simulated' : '') + '</small></div></div>';
+  }).join('');
+  const messages = room.events.filter(e => e.type === 'message' || e.type === 'share').slice(-60);
+  const pane = $('messages'), atBottom = pane.scrollHeight - pane.scrollTop - pane.clientHeight < 35;
+  const signature = JSON.stringify(messages.map(m => [m.id,m.receipts]));
+  if (pane.dataset.signature !== signature) {
+    pane.dataset.signature = signature;
+    pane.innerHTML = messages.map(m => '<div class="message"><span class="avatar">' + esc(initials(m.actor)) + '</span><div class="message-content"><div class="message-meta"><b>' + esc(m.actor) + '</b><span>' + clock(m.at) + '</span>' + (m.to && m.to !== 'all' ? '<span>Direct</span>' : '') + '</div><p>' + esc(m.text) + '</p>' +
+      (m.context?.label ? '<small class="quiet">↳ ' + esc(m.context.label) + '</small>' : '') +
+      (m.image ? '<img class="share-image" alt="Shared site photo" src="' + esc(m.image) + '">' : '') +
+      (m.actorId === personId ? '<small class="quiet">Read by ' + (m.receipts?.length || 0) + '</small>' : '') + '</div></div>').join('') || '<div class="empty-state">No messages yet.</div>';
+    if (atBottom || messages.length < 3) pane.scrollTop = pane.scrollHeight;
+  }
+  if (commTab === 'chat') markReceipts();
+  renderOutbox();
+}
+function renderOutbox() {
+  const count = outbox.filter(m => m.roomId === roomId).length;
+  $('pending-messages').hidden = !count;
+  $('pending-messages').textContent = count + (count === 1 ? ' message waiting to send' : ' messages waiting to send');
+}
+function saveOutbox() {
+  sessionStorage.setItem('incident.outbox', JSON.stringify(outbox)); renderOutbox();
+}
+async function flushOutbox() {
+  if (flushing || !joined || !socket.connected || room?.endedAt) return;
+  flushing = true;
+  try {
+    for (const item of [...outbox].filter(m => m.roomId === roomId)) {
+      await action(item.payload);
+      outbox = outbox.filter(m => m.id !== item.id); saveOutbox();
+    }
+  } catch { /* Retain the message for the next connection. */ }
+  finally {
+    flushing = false;
+    if (joined && socket.connected && outbox.some(m => m.roomId === roomId)) setTimeout(() => void flushOutbox(),2000);
+  }
+}
+const acknowledged = new Set();
+function markReceipts() {
+  if (!joined || room?.endedAt || !socket.connected) return;
+  for (const e of room?.events || []) {
+    if (e.type !== 'message' || e.actorId === personId || !e.actorId || acknowledged.has(e.id)) continue;
+    acknowledged.add(e.id); socket.emit('room:action', {type:'receipt',eventId:e.id});
+  }
+}
+function updateContext() {
+  $('chat-input').placeholder = context ? 'Message about ' + context.label + '…' : 'Message the room…';
+}
+$('chat-form').onsubmit = e => {
+  e.preventDefault();
+  const text = $('chat-input').value.trim(); if (!text) return;
+  const id = crypto.randomUUID();
+  outbox.push({id,roomId,payload:{type:'message',text,to:$('recipient').value,context,clientId:id}});
+  saveOutbox(); $('chat-input').value = ''; context = null; updateContext(); void flushOutbox();
+};
+$('photo-input').onchange = e => {
+  const file = e.target.files[0]; if (!file) return;
+  if (file.size > 2_500_000) { toast('Choose an image under 2.5 MB'); return; }
+  const reader = new FileReader();
+  reader.onload = () => void safely(async () => {
+    await action({type:'share',image:reader.result,caption:file.name,context}); toast('Photo shared'); e.target.value = '';
+  });
+  reader.readAsDataURL(file);
+};
+function eventHtml(e) {
+  return '<div class="event-row" data-event-id="' + esc(e.id) + '"><b>' + esc(e.text) + '</b><p>' + esc(e.actor) + '</p><small>' + clock(e.at) + ' · ' + esc(e.type.toUpperCase()) + '</small>' + (e.image ? '<img class="share-image" alt="Shared site photo" src="' + esc(e.image) + '">' : '') + '</div>';
+}
+function renderHistory() {
+  if (!room) return;
+  const events = displayedEvents();
+  $('recent-events').innerHTML = events.filter(e => e.type !== 'telemetry').slice(-4).reverse().map(eventHtml).join('');
+  const q = $('history-search').value.toLowerCase();
+  $('history-summary').textContent = events.length + ' recorded events · ' + (room.endedAt ? 'Closed at ' + clock(room.endedAt) + ' · Read-only' : 'Started ' + clock(room.startedAt));
+  $('history-events').innerHTML = events.filter(e => (e.actor + ' ' + e.text + ' ' + e.type).toLowerCase().includes(q)).map(eventHtml).join('') || '<div class="empty-state">No matching events.</div>';
+}
+$('history-search').oninput = renderHistory;
+async function setView(next) {
+  view = next;
+  for (const v of ['live','history','validation']) $(v+'-view').hidden = v !== next;
+  document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active',b.dataset.view === next));
+  if (next === 'history' && room) {
+    try { room = await api('/api/rooms/' + roomId + '?viewer=' + encodeURIComponent(personId)); renderRoom(); } catch (e) { toast(e.message); }
+  }
+  if (next === 'validation') { renderFaults(); renderResults(); }
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-view]'); if (b) void setView(b.dataset.view);
+});
+function updateElapsed() {
+  if (!room) return;
+  const seconds = Math.max(0,Math.floor(((room.endedAt || Date.now())-room.startedAt)/1000));
+  $('elapsed').textContent = [Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(v => String(v).padStart(2,'0')).join(':');
+}
+$('invite').onclick = () => {
+  const link = location.origin + '/?room=' + encodeURIComponent(roomId);
+  dialog('Invite a participant', '<p>Share this incident link with someone who needs to join.</p><label class="dialog-field">Room link<input id="invite-link" readonly value="' + esc(link) + '"></label><button class="button primary" id="copy-invite">Copy link</button>', 'ROOM INVITATION');
+  $('copy-invite').onclick = () => void safely(async () => { await navigator.clipboard.writeText(link); toast('Invite link copied'); });
+};
+$('room-manage').onclick = () => {
+  const owner = room?.ownerId === personId;
+  dialog('Room options', '<p>' + esc(room?.title || 'Incident') + ' · ' + (room?.endedAt ? 'Closed' : 'Live room') + '</p>' +
+    '<label class="dialog-field">New incident name<input id="new-title" maxlength="80" placeholder="Incident name"></label><button class="button primary" id="new-room">Start incident</button>' +
+    '<button class="button secondary" id="reconnect-room">Reconnect room</button><button class="button secondary" id="leave-room">Leave room</button>' +
+    (owner && !room?.endedAt ? '<button class="button secondary" id="edit-drones">Choose room drones</button><button class="button secondary" id="end-room">End incident</button>' : ''), 'INCIDENT CONTROLS');
+  $('new-room').onclick = () => void safely(async () => {
+    const title = $('new-title').value.trim(); if (!title) throw new Error('Enter an incident name');
+    const next = await api('/api/rooms',{title,ownerId:personId});
+    socket.emit('room:leave'); roomId = next.id; room = next; extraJoin = false; replayId = null;
+    name ||= 'Site operator'; joinRequested = true; attempts = 0; history.replaceState(null,'','/?room=' + roomId);
+    $('new-room').disabled = true; setView('live'); await joinRoom();
+  });
+  $('reconnect-room').onclick = () => { closeDialog(); reconnectRoom(); };
+  $('leave-room').onclick = () => {
+    stopLocationWatch(); socket.emit('room:leave'); joined = false; joinRequested = false; renderSource(); closeDialog(); joinDialog();
+  };
+  if ($('edit-drones')) $('edit-drones').onclick = () => void safely(async () => {
+    const available = (await api('/api/source')).drones;
+    dialog('Choose room drones', '<p>Select the simulator feeds to include in this incident.</p>' +
+      available.map(d => '<label class="check-row"><input type="checkbox" value="' + esc(d.id) + '" ' +
+        (room.droneIds.includes(d.id) ? 'checked' : '') + '>' + esc(d.name) + '</label>').join('') +
+      '<button class="button primary" id="save-drones">Save drone list</button>', 'INCIDENT ASSETS');
+    $('save-drones').onclick = () => void safely(async () => {
+      const ids = [...$('dialog-body').querySelectorAll('input:checked')].map(e => e.value);
+      await action({type:'drones',ids}); closeDialog(); toast('Room drones updated');
+    });
+  });
+  if ($('end-room')) $('end-room').onclick = () => {
+    dialog('End this incident?', '<p>Live collaboration will stop. The incident record remains available for review.</p><button class="button primary" id="confirm-end">End incident</button>', 'CLOSE ROOM');
+    $('confirm-end').onclick = () => void safely(async () => { await action({type:'close'}); closeDialog(); toast('Incident closed'); });
+  };
+};
+function reconnectRoom() {
+  socket.disconnect(); setTimeout(() => socket.connect(),700);
+}
+
+const faultDefinitions = [
+  ['doubleJoin','Double join','A rapid second join appears twice in the room.'],
+  ['staleLive','Stale data shown as live','Old telemetry receives a live label and an altered altitude.'],
+  ['duplicateReplay','Duplicate after reconnect','A replayed event appears twice in the record.'],
+];
+function renderFaults() {
+  $('fault-controls').innerHTML = faultDefinitions.map(([key,title,desc]) =>
+    '<div class="fault-row"><div><b>' + title + '</b><small>' + desc + '</small></div><button class="switch" role="switch" aria-label="' + title + '" aria-checked="' + !!flags[key] + '" data-fault="' + key + '"></button></div>').join('');
+}
+$('fault-controls').onclick = e => {
+  const b = e.target.closest('[data-fault]'); if (!b) return;
+  void safely(async () => { flags = await api('/api/lab/flags',{[b.dataset.fault]:!flags[b.dataset.fault]}); renderFaults(); });
+};
+$('clear-faults').onclick = () => void safely(async () => {
+  flags = await api('/api/lab/flags',{doubleJoin:false,staleLive:false,duplicateReplay:false}); renderFaults(); toast('Injected bugs cleared');
+});
+function renderResults() {
+  $('run-validation').disabled = validating;
+  $('run-validation').innerHTML = icon('check') + (validating ? 'Checking…' : 'Run checks');
+  const el = $('validation-results');
+  if (validating) { el.innerHTML = '<div class="empty-state">Browser checks are running. Evidence is being collected.</div>'; return; }
+  if (!report) { el.innerHTML = '<div class="empty-state">Run checks to collect a reproducible report.</div>'; return; }
+  if (report.error) { el.innerHTML = '<div class="empty-state">' + esc(report.error) + '</div>'; return; }
+  const ordered = [...report.checks].sort((a,b) => Number(a.pass) - Number(b.pass));
+  el.innerHTML = '<div class="history-summary">' + esc(report.summary) + '</div>' + ordered.map(c =>
+    '<div class="result-row"><div><b>' + esc(c.name) + '</b><small>' + esc(c.detail) + '</small></div><span class="result-status ' + (c.pass ? '' : 'fail') + '">' + (c.pass ? 'PASS' : 'FAIL') + '</span>' +
+    (c.evidence ? '<a href="/artifacts/evidence/' + esc(c.evidence) + '" target="_blank" rel="noreferrer">View evidence ↗</a>' : '') + '</div>').join('') +
+    '<a class="text-button" href="/artifacts/report.json" download>Download report</a>';
+}
+$('run-validation').onclick = () => void safely(async () => {
+  await api('/api/validation/run',{}); validating = true; renderResults();
+});
+$('submit-open').onclick = () => {
+  dialog('Submission package', '<p>The portal accepts public links to your design PDF and a walkthrough in your own voice. Review both before submitting.</p>' +
+    '<a class="dialog-link" href="/artifacts/FlytBase-Design.pdf" download>Design document <span>Download PDF ↓</span></a>' +
+    '<a class="dialog-link" href="/artifacts/FlytBase-Walkthrough-Draft.mp4" download>Walkthrough preview <span>Download MP4 ↓</span></a>' +
+    '<a class="dialog-link" href="/record.html" target="_blank" rel="noreferrer">Record your voice <span>Open recorder ↗</span></a>' +
+    '<a class="button primary" href="https://eval.lifeatflytbase.com/assignment/c10b3255-10a5-437d-a675-4ab0e1db8481" target="_blank" rel="noreferrer">Open FlytBase portal ↗</a>', 'REVIEW AND SUBMIT');
+};
+
+setInterval(() => { updateElapsed(); updateVideoState(); }, 500);
+void (async () => {
+  try { flags = await api('/api/lab/flags'); } catch {}
+  try {
+    const initial = await api('/api/rooms/' + roomId + '?viewer=' + encodeURIComponent(personId));
+    room = initial; renderRoom();
+    if (room.endedAt) { joinRequested = false; await setView('history'); }
+    else if (queryRoom) joinDialog();
+  } catch (e) { joinRequested = false; dialog('Room unavailable','<p>' + esc(e.message) + '</p>'); }
+  renderFaults(); socket.connect();
+  try { const r = await api('/api/validation/report'); report = r.report; validating = r.running; renderResults(); } catch {}
+})();

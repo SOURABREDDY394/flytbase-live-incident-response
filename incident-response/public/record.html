@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Walkthrough recorder · FlytBase Response</title><link rel="stylesheet" href="/style.css">
+<style>
+.record-shell{max-width:1100px;margin:auto;padding:28px 22px 50px}
+.record-grid{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(250px,.8fr);gap:16px;align-items:start}
+.record-video{width:100%;display:block;background:#101716;border-radius:10px}
+.record-body{padding:18px}.record-body h2{margin-bottom:10px}.record-body p{color:var(--muted);margin:8px 0 14px}
+.record-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+#cue-text{font-size:16px;line-height:1.6;color:var(--text)}#record-status{color:var(--accent);font:12px var(--mono)}
+@media(max-width:760px){.record-grid{grid-template-columns:1fr}}
+</style></head>
+<body><main class="record-shell">
+<a href="/" class="text-button">← Back to incident room</a>
+<div class="room-heading"><div><div class="eyebrow">WALKTHROUGH STUDIO</div><h1>Record your voice</h1><p class="subtitle">Your microphone stays in this browser.</p></div></div>
+<div class="record-grid">
+<section class="panel record-body">
+<video id="preview" class="record-video" src="/artifacts/FlytBase-Walkthrough-Draft.mp4" playsinline controls preload="metadata"></video>
+<div class="record-actions"><button id="begin" class="button primary">Start voice recording</button><button id="pause" class="button secondary" disabled>Pause</button><button id="finish" class="button secondary" disabled>Finish</button></div>
+<p id="record-status" role="status">Ready. Start recording to enable the microphone.</p>
+<a id="download" class="button primary" hidden download="FlytBase-Walkthrough.webm">Download recorded walkthrough</a>
+</section>
+<aside class="panel record-body"><div class="overline">NARRATION CUE</div><h2 id="cue-title">The problem</h2><p id="cue-text">Loading narration…</p>
+<p>Read in your own words. Pause if you need more time. Review the recording before uploading it to a public-link service.</p>
+<a href="/artifacts/Walkthrough-Narration.txt" download class="text-button">Download full script ↓</a></aside>
+</div></main><script type="module" src="/record.js"></script></body></html>
