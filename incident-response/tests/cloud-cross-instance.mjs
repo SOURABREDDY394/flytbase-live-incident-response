@@ -12,6 +12,7 @@ try {
   await p.goto(first,{waitUntil:'domcontentloaded'});
   await p.waitForFunction(()=>document.querySelector('#video-state')?.textContent==='Live',null,{timeout:25000});
   await p.getByRole('button',{name:'Room options'}).click();await p.locator('#new-title').fill('Cross-instance review');
+  if(await p.locator('#new-name').count()) await p.locator('#new-name').fill('Room lead');
   await p.getByRole('button',{name:'Start incident'}).click();await p.waitForURL('**/?room=*');
   const id=new URL(p.url()).searchParams.get('room');
   await q.goto(second+'/?room='+id,{waitUntil:'domcontentloaded'});

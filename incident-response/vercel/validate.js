@@ -1,7 +1,7 @@
 const sleep = ms => new Promise(resolve => setTimeout(resolve,ms));
 async function until(fn, ms=9000) {
   const end=Date.now()+ms;
-  while(Date.now()<end) {try {const v=fn();if(v) return v;} catch {} await sleep(150);}
+  while(Date.now()<end) {try {const v=await fn();if(v) return v;} catch {} await sleep(150);}
   throw new Error('Timed out waiting for the preview');
 }
 const get = async url => {const r=await fetch(url);if(!r.ok) throw new Error('Could not read the room');return r.json();};
@@ -54,8 +54,8 @@ export async function validate() {
     await until(()=>doc()?.querySelector('#join-submit')&&doc()?.querySelector('#connection')?.textContent.includes('Connected'));
     doc().querySelector('#join-name').value='Preview participant';
     doc().querySelector('#join-submit').click();doc().querySelector('#join-submit')?.click();
-    await until(()=>!doc().querySelector('#dialog').open&&doc().querySelector('#people-count')?.textContent!=='0');
-    await sleep(400);
+    await until(()=>!doc().querySelector('#dialog').open&&doc().querySelector('#connection')?.dataset.roomJoined==='true'&&
+      doc().querySelector('#connection')?.dataset.joinPending==='0',15000);
     await check('Rapid join matches room participants',async()=>{
       const r=await get('/api/rooms/'+id), rows=[...doc().querySelectorAll('.person-row')];
       const ids=rows.map(x=>x.dataset.personId);
@@ -72,13 +72,24 @@ export async function validate() {
     });
     await check('Reconnect preserves event identity',async()=>{
       doc().querySelector('#room-manage').click();doc().querySelector('#reconnect-room').click();
-      await sleep(1400);
-      await until(()=>doc().querySelector('#connection')?.textContent.includes('Connected'));
-      await sleep(300);
-      const r=await get('/api/rooms/'+id), ids=[...doc().querySelectorAll('#history-events [data-event-id]')].map(e=>e.dataset.eventId);
-      assert(ids.length===r.events.length&&new Set(ids).size===ids.length,
-        `Screen shows ${ids.length} events; room has ${r.events.length}.`);
-      return 'The history contains each recorded event once after reconnecting.';
+      await until(()=>doc().querySelector('#connection')?.dataset.roomJoined==='false',12000);
+      await until(()=>doc().querySelector('#connection')?.dataset.roomJoined==='true',15000);
+      doc().querySelector('[data-view="history"]').click();
+      await until(()=>!doc().querySelector('#history-view').hidden);
+      let detail='Waiting for the room and screen to agree';
+      try {
+        await until(async()=>{
+          const r=await get('/api/rooms/'+id+'?history=1');
+          const expected=r.events.filter(e=>e.type!=='telemetry').slice(-100).map(e=>e.id);
+          const actual=[...doc().querySelectorAll('#history-events [data-event-id]')].map(e=>e.dataset.eventId);
+          const messages=r.events.filter(e=>e.type==='message'||e.type==='share').slice(-60).map(e=>e.id);
+          const visible=[...doc().querySelectorAll('#messages [data-message-id]')].map(e=>e.dataset.messageId);
+          detail=`Screen has ${visible.length} messages; room has ${messages.length}. History has ${actual.length} of ${expected.length} events.`;
+          return JSON.stringify(actual)===JSON.stringify(expected)&&new Set(actual).size===actual.length&&
+            JSON.stringify(visible)===JSON.stringify(messages)&&new Set(visible).size===visible.length;
+        },12000);
+      } catch {throw new Error(detail);}
+      return 'Messages and history match the room by ordered event ID after reconnecting.';
     });
   } catch(e) {
     checks.push({name:'Isolated room workflow',pass:false,detail:e.message});

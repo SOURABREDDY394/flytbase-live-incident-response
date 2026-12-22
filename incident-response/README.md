@@ -21,7 +21,9 @@ Open http://localhost:4190. Set `PORT` to use another port. A Vercel deployment 
 
 The optional compatible socket adapter is selected with `FLYTBASE_SOCKET_URL`, `FLYTBASE_ORG_ID` and, when needed, `FLYTBASE_SOCKET_AUTH_JSON`. It expects the starter’s device list and telemetry topic format. No real tenant was available for validation. Use an approved data source and a deployment appropriate for that data before enabling it. The public demonstration uses display names and room links and is unsuitable for private operational data.
 
-Room snapshots retain 500 recent events. The event stream is capped at approximately 10,000 entries and non-demo rooms expire after seven days of inactivity. Telemetry checkpoints occur every 30 seconds while a room is connected. These bounds and the function duration limit matter for long sessions. Redis notifications have a polling fallback. Load and retention requirements need separate validation.
+Room snapshots retain up to 500 activity events and 40 telemetry checkpoints. The event stream is capped at approximately 10,000 entries and non-demo rooms expire after seven days without a room update. Non-demo rooms sample telemetry every 30 seconds while connected. The demo has a small set of seeded checkpoints. History hides checkpoints by default and can include them on request. These bounds and the function duration limit matter for long sessions. Redis notifications have a polling fallback. Load and retention requirements need separate validation.
+
+The hosted demo opens in viewer mode. Select **Join incident** to participate. A browser keeps a stable participant ID across reloads and tabs. Presence expires after 30 seconds without a heartbeat, and disconnected people leave the active list. The clean demo uses its own room ID, leaving earlier rooms intact.
 
 ## Start
 

@@ -10,17 +10,20 @@ const clock = at => new Date(at).toLocaleTimeString([], { hour: '2-digit', minut
 const age = at => !Number.isFinite(at) ? 'No data' : Math.max(0, Math.round((Date.now() - at) / 1000)) + 's old';
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 const queryRoom = new URLSearchParams(location.search).get('room');
-const personId = sessionStorage.getItem('incident.person') || crypto.randomUUID();
-sessionStorage.setItem('incident.person', personId);
-let name = sessionStorage.getItem('incident.name') || (queryRoom ? '' : 'Site operator');
-let roomId = queryRoom || 'demo', room = null, source = { drones: [], connected: false };
+const cloud = Boolean(window.__FIELD_CLOUD__);
+const identityStore = cloud ? localStorage : sessionStorage;
+const personId = identityStore.getItem('incident.person.v2') || crypto.randomUUID();
+identityStore.setItem('incident.person.v2', personId);
+let name = identityStore.getItem('incident.name.v2') || (cloud || queryRoom ? '' : 'Site operator');
+let roomId = queryRoom || (cloud ? 'demo-v2' : 'demo'), room = null, source = { drones: [], connected: false };
 let flags = { doubleJoin: false, staleLive: false, duplicateReplay: false };
-let joined = false, joinRequested = !queryRoom || !!sessionStorage.getItem('incident.joined.' + queryRoom), connectedOnce = false, pending = 0, attempts = 0;
+let joined = false, joinRequested = !!sessionStorage.getItem('incident.joined.' + roomId) || (!cloud && !queryRoom), connectedOnce = false, pending = 0, attempts = 0;
 let extraJoin = false, replayId = null, selected = null, view = 'live', commTab = 'chat';
 let mediaKey = '', stopFeed = null, mediaState = 'unavailable', lastFrame = 0, lastProgress = 0;
 let frameGeneration = 0;
 let zoom = 2.1, pan = {x:0,y:0}, placement = null, points = [], context = null, dragging = null;
 let toastTimer, report = null, validating = false;
+let historyLimit = 100;
 let locationWatch = null, lastLocationSend = 0;
 let outbox = JSON.parse(sessionStorage.getItem('incident.outbox') || '[]'), flushing = false;
 const socket = io({ autoConnect: false, reconnection: true, reconnectionDelay: 1000, reconnectionDelayMax: 5000 });
@@ -51,16 +54,44 @@ function action(payload) {
   });
 }
 async function safely(fn) { try { await fn(); } catch (e) { toast(e.message); } }
+function uniqueEvents(events) {
+  const byId = new Map();
+  for (const e of events || []) byId.set(e.id,e);
+  return [...byId.values()].sort((a,b) => Number(a.id.split(':').at(-1))-Number(b.id.split(':').at(-1)));
+}
+function applyRoom(data, archive = false) {
+  if (!data || data.id !== roomId) return;
+  const same = room?.id === data.id;
+  const older = same && Number.isFinite(room.version) && Number.isFinite(data.version) && data.version < room.version;
+  const prior = same ? room.events : [];
+  const events = archive ? uniqueEvents([...data.events,...prior]) : view === 'history' ? uniqueEvents([...prior,...data.events]) : uniqueEvents(data.events);
+  if (older) { if (archive) room.events = events; return; }
+  room = {...data,events};
+}
+function watchRoom() {
+  if (!cloud || !socket.connected) return;
+  const target = roomId;
+  socket.timeout(8000).emit('room:watch',{roomId:target},(err,result) => {
+    if (err || result?.error || target !== roomId || joinRequested || joined) return;
+    applyRoom(result.room); renderRoom(); renderSource();
+  });
+}
+function updateJoinState() {
+  $('connection').dataset.roomJoined = String(joined);
+  $('connection').dataset.joinPending = String(pending);
+  $('join-incident').hidden = !cloud || joined || !!room?.endedAt;
+}
 async function joinRoom() {
   if (!name.trim()) return toast('Enter your name to join');
   if (pending && !flags.doubleJoin) return;
-  const attempt = ++attempts;
-  pending++;
+  const attempt = ++attempts, target = roomId;
+  pending++; updateJoinState();
   if ($('join-submit') && !flags.doubleJoin) $('join-submit').disabled = true;
   await delay(180);
-  if (!socket.connected) { pending--; toast('Waiting for the room connection'); return; }
+  if (!socket.connected) { pending--; updateJoinState(); toast('Waiting for the room connection'); return; }
   socket.timeout(5000).emit('room:join', { roomId, personId, name, role:'Participant' }, (err, result) => {
-    pending--;
+    pending--; updateJoinState();
+    if (target !== roomId) return;
     if (err || result?.error) {
       if ($('join-submit')) $('join-submit').disabled = false;
       if (result?.error) void api('/api/rooms/' + roomId + '?viewer=' + encodeURIComponent(personId)).then(r => {
@@ -72,9 +103,9 @@ async function joinRoom() {
     // A second in-flight join may arrive after the first acknowledgement.
     if (flags.doubleJoin && attempt > 1 && joinRequested) extraJoin = true;
     joined = true; joinRequested = true;
-    sessionStorage.setItem('incident.name', name);
+    identityStore.setItem('incident.name.v2', name);
     sessionStorage.setItem('incident.joined.' + roomId, '1');
-    room = result.room; closeDialog(); renderRoom(); void flushOutbox();
+    applyRoom(result.room); updateJoinState(); closeDialog(); renderRoom(); renderSource(); void flushOutbox();
   });
 }
 function joinDialog() {
@@ -87,14 +118,17 @@ function joinDialog() {
   $('join-submit').onclick = submit;
   $('join-name').onkeydown = e => { if (e.key === 'Enter') submit(); };
 }
+$('join-incident').onclick = joinDialog;
 socket.on('connect', () => {
   const reconnect = connectedOnce; connectedOnce = true;
   $('connection').classList.remove('off'); $('connection').querySelector('span').textContent = 'Connected';
-  if (reconnect && flags.duplicateReplay && room?.events?.length) replayId = room.events.at(-1).id;
-  if (joinRequested) { attempts = 0; void joinRoom(); }
+  if (reconnect && flags.duplicateReplay && room?.events?.length) replayId = (room.events.findLast(e => e.type === 'message') || room.events.at(-1)).id;
+  updateJoinState();
+  if (joinRequested) { attempts = 0; void joinRoom(); } else watchRoom();
 });
 socket.on('disconnect', () => {
   joined = false;
+  updateJoinState();
   $('connection').classList.add('off'); $('connection').querySelector('span').textContent = 'Reconnecting';
   renderSource();
 });
@@ -102,12 +136,7 @@ window.addEventListener('offline', () => socket.disconnect());
 window.addEventListener('online', () => socket.connect());
 socket.on('room', data => {
   if (data.id !== roomId) return;
-  if (view === 'history' && room?.events) {
-    const merged = new Map(room.events.map(e => [e.id,e]));
-    for (const e of data.events) merged.set(e.id,e);
-    data.events = [...merged.values()].sort((a,b) => Number(a.id.split(':').at(-1))-Number(b.id.split(':').at(-1)));
-  }
-  room = data; renderRoom();
+  applyRoom(data); renderRoom();
 });
 socket.on('source', data => {
   source = data;
@@ -125,14 +154,20 @@ socket.on('validation:done', data => { report = data; validating = false; render
 function renderRoom() {
   if (!room) return;
   $('room-title').textContent = room.title;
-  $('room-id').textContent = room.id === 'demo' ? 'DEMO' : room.id.slice(0,8).toUpperCase();
+  $('room-id').textContent = room.id.startsWith('demo') ? 'DEMO' : room.id.slice(0,8).toUpperCase();
   $('room-state').className = 'state-pill' + (room.endedAt ? ' closed' : '');
   $('room-state').innerHTML = '<i></i>' + (room.endedAt ? 'Closed' : 'Active');
   $('invite').disabled = !!room.endedAt;
+  updateJoinState();
   $('chat-form').hidden = !!room.endedAt;
-  $('mark-start').disabled = !!room.endedAt;
-  $('share-location').disabled = !!room.endedAt;
-  $('device-location').disabled = !!room.endedAt;
+  const readOnly = !!room.endedAt || (cloud && !joinRequested);
+  $('mark-start').disabled = readOnly;
+  $('share-location').disabled = readOnly;
+  $('device-location').disabled = readOnly;
+  $('chat-input').disabled = readOnly;
+  $('chat-form').querySelector('button[aria-label="Send message"]').disabled = readOnly;
+  $('photo-input').disabled = readOnly;
+  $('photo-input').closest('form')?.querySelector('.attach-label')?.classList.toggle('disabled',readOnly);
   if (room.endedAt) stopLocationWatch();
   renderMap(); renderComms(); renderHistory(); updateElapsed();
 }
@@ -147,7 +182,10 @@ function visibleState(status) {
 function mapButton(kind, id, lat, lon, symbol, label, extra = '') {
   const [x,y] = project(lat,lon);
   if (x < -2 || x > 102 || y < -2 || y > 102) return '';
-  return '<button class="map-point ' + kind + ' ' + extra + '" data-kind="' + kind + '" data-id="' + esc(id) +
+  const screenX = 50 + (x-50)*zoom + pan.x, width = $('map-viewport').clientWidth || 600;
+  const labelWidth = Math.min(150,innerWidth*.32,(label?.length || 0)*6.4+14);
+  const flip = label && screenX + (labelWidth+38)/width*100 > 98 ? ' label-left' : '';
+  return '<button class="map-point ' + kind + ' ' + extra + flip + '" data-kind="' + kind + '" data-id="' + esc(id) +
     '" style="left:' + x.toFixed(4) + '%;top:' + y.toFixed(4) + '%" aria-label="' + esc(label || id) + '">' +
     '<span class="point-symbol">' + symbol + '</span>' + (label ? '<span class="point-label">' + esc(label) + '</span>' : '') + '</button>';
 }
@@ -215,6 +253,7 @@ function updateTransform() {
   const width = $('map-viewport').clientWidth || 900;
   const meters = 70 * 1536 / width * 2.26 / zoom;
   $('scale-label').textContent = Math.max(25,Math.round(meters / 25) * 25) + ' m';
+  renderMap();
 }
 function setZoom(v) {
   zoom = Math.max(1,Math.min(3,v));
@@ -290,10 +329,10 @@ function setVideo(d) {
   const key = d?.id + '|' + (v?.enabled ? v.url : 'off');
   if (key === mediaKey) return;
   mediaKey = key;
+  const generation = ++frameGeneration;
   if (stopFeed) { stopFeed(); stopFeed = null; }
   video.pause(); video.removeAttribute('src'); video.srcObject = null; video.load();
   lastFrame = 0; lastProgress = 0; mediaState = 'unavailable';
-  const generation = ++frameGeneration;
   if ('requestVideoFrameCallback' in video) {
     const frame = () => {
       if (generation !== frameGeneration) return;
@@ -304,7 +343,10 @@ function setVideo(d) {
   }
   if (v?.enabled && v.url) {
     mediaState = 'connecting';
-    stopFeed = playFeed(v.url, video, state => { mediaState = state; updateVideoState(); });
+    stopFeed = playFeed(v.url, video, state => {
+      if (generation !== frameGeneration) return;
+      mediaState = state; updateVideoState();
+    });
   }
   $('video-caption').textContent = d ? d.name.toUpperCase() + ' / CAMERA 01' : 'NO CAMERA SOURCE';
 }
@@ -313,8 +355,23 @@ function updateVideoState() {
   if (!('requestVideoFrameCallback' in video) && video.readyState >= 2 && video.currentTime !== lastFrame) {
     lastFrame = video.currentTime; lastProgress = now;
   }
-  let s = mediaState === 'playing' ? freshness(lastProgress || NaN, now, source.connected && socket.connected && joined) : mediaState === 'unavailable' ? 'Unavailable' : 'Disconnected';
+  const connected = source.connected && socket.connected && !room?.endedAt && (cloud || joined);
+  let s = mediaState === 'playing' ? freshness(lastProgress || NaN, now, connected) : mediaState === 'unavailable' ? 'Unavailable' : mediaState === 'connecting' ? 'Connecting' : 'Disconnected';
   $('video-state').textContent = s; $('video-state').className = 'feed-state ' + s.toLowerCase();
+  const telemetry = $('telemetry-state').textContent.split(' · ')[0];
+  const different = telemetry !== 'Unavailable' && s !== telemetry;
+  $('channel-health').hidden = !different;
+  $('channel-health').textContent = different ? `Camera ${s.toLowerCase()} · telemetry ${telemetry.toLowerCase()}` : '';
+}
+function renderFreshness(d) {
+  const connected = source.connected && socket.connected && !room?.endedAt && (cloud || joined);
+  const status = visibleState(freshness(d?.positionAt,Date.now(),connected));
+  for (const [id,at] of [['battery-age',d?.fields?.battery?.at],['altitude-age',d?.positionAt],['speed-age',d?.positionAt]]) {
+    const label = visibleState(freshness(at,Date.now(),connected));
+    $(id).textContent = label; $(id).classList.toggle('old',label !== 'Live');
+  }
+  $('telemetry-state').textContent = status + (d?.positionAt ? ' · ' + age(d.positionAt) : '');
+  $('telemetry-state').className = 'status-text ' + status.toLowerCase();
 }
 function renderSource() {
   const drones = roomDrones();
@@ -326,21 +383,14 @@ function renderSource() {
   if (selected) select.value = selected;
   $('asset-count').textContent = String(drones.length).padStart(2,'0');
   const d = drones.find(d => d.id === selected), p = d?.position;
-  const status = visibleState(!socket.connected || !joined ? (p ? 'Disconnected' : 'Unavailable') : d?.status || 'Unavailable');
   const alt = p?.position?.height, speed = p?.speed?.horizontal, battery = d?.fields?.battery?.value?.percent;
   const shownAlt = flags.staleLive && d?.status === 'Stale' && Number.isFinite(alt) ? alt + 12 : alt;
   $('metric-battery').textContent = Number.isFinite(battery) ? Math.round(battery) + '%' : '—';
   $('metric-altitude').textContent = Number.isFinite(shownAlt) ? Math.round(shownAlt) + ' m' : '—';
   $('metric-speed').textContent = Number.isFinite(speed) ? Math.round(speed) + ' m/s' : '—';
-  const connected = source.connected && socket.connected && joined && !room?.endedAt;
-  for (const [id,at] of [['battery-age',d?.fields?.battery?.at],['altitude-age',d?.positionAt],['speed-age',d?.positionAt]]) {
-    const label = visibleState(freshness(at,Date.now(),connected));
-    $(id).textContent = label; $(id).classList.toggle('old',label !== 'Live');
-  }
   $('flight-state').textContent = (d?.fields?.flight_status?.value?.flight_status || '—').replaceAll('_',' ');
   $('drone-position').textContent = p?.position ? p.position.latitude.toFixed(5) + ', ' + p.position.longitude.toFixed(5) : '—';
-  $('telemetry-state').textContent = status + (d?.positionAt ? ' · ' + age(d.positionAt) : '');
-  $('telemetry-state').className = 'status-text ' + status.toLowerCase();
+  renderFreshness(d);
   setVideo(d); updateVideoState(); renderMap();
   if (!$('all-fields').hidden) renderFields(d);
 }
@@ -350,6 +400,8 @@ function renderFields(d) {
   function flatten(label, value) {
     if (value && typeof value === 'object' && !Array.isArray(value)) {
       for (const [k,v] of Object.entries(value)) flatten(label + '.' + k,v);
+    } else if (Number.isFinite(value) && /(?:timestamp|(?:at|time)stamp|At)$/i.test(label.split('.').at(-1)) && value > 100000000000) {
+      rows.push([label,new Date(value).toLocaleString()]);
     } else rows.push([label, typeof value === 'object' ? JSON.stringify(value) : String(value)]);
   }
   for (const [field, sample] of Object.entries(d.fields || {})) {
@@ -387,7 +439,7 @@ function setComms(tab) {
 $('chat-tab').onclick = () => setComms('chat');
 $('people-tab').onclick = () => setComms('people');
 function displayedEvents() {
-  const events = [...(room?.events || [])];
+  const events = uniqueEvents(room?.events);
   if (replayId) { const e = events.find(e => e.id === replayId); if (e) events.push(e); }
   return events;
 }
@@ -402,12 +454,12 @@ function renderComms() {
     const state = p.state === 'connected' && !p.demo && Date.now()-p.locationAt > 6000 ? 'Location stale' : p.state;
     return '<div class="person-row" data-person-id="' + esc(p.id) + '"><span class="avatar">' + esc(initials(p.name)) + '</span><div><b>' + esc(p.name) + (p.id === personId ? ' (you)' : '') + '</b><small>' + esc(p.role) + ' · ' + esc(state) + (p.demo ? ' · Simulated' : '') + '</small></div></div>';
   }).join('');
-  const messages = room.events.filter(e => e.type === 'message' || e.type === 'share').slice(-60);
+  const messages = displayedEvents().filter(e => e.type === 'message' || e.type === 'share').slice(-60);
   const pane = $('messages'), atBottom = pane.scrollHeight - pane.scrollTop - pane.clientHeight < 35;
   const signature = JSON.stringify(messages.map(m => [m.id,m.receipts]));
   if (pane.dataset.signature !== signature) {
     pane.dataset.signature = signature;
-    pane.innerHTML = messages.map(m => '<div class="message"><span class="avatar">' + esc(initials(m.actor)) + '</span><div class="message-content"><div class="message-meta"><b>' + esc(m.actor) + '</b><span>' + clock(m.at) + '</span>' + (m.to && m.to !== 'all' ? '<span>Direct</span>' : '') + '</div><p>' + esc(m.text) + '</p>' +
+    pane.innerHTML = messages.map(m => '<div class="message" data-message-id="' + esc(m.id) + '"><span class="avatar">' + esc(initials(m.actor)) + '</span><div class="message-content"><div class="message-meta"><b>' + esc(m.actor) + '</b><span>' + clock(m.at) + '</span>' + (m.to && m.to !== 'all' ? '<span>Direct</span>' : '') + '</div><p>' + esc(m.text) + '</p>' +
       (m.context?.label ? '<small class="quiet">↳ ' + esc(m.context.label) + '</small>' : '') +
       (m.image ? '<img class="share-image" alt="Shared site photo" src="' + esc(m.image) + '">' : '') +
       (m.actorId === personId ? '<small class="quiet">Read by ' + (m.receipts?.length || 0) + '</small>' : '') + '</div></div>').join('') || '<div class="empty-state">No messages yet.</div>';
@@ -473,16 +525,21 @@ function renderHistory() {
   const events = displayedEvents();
   $('recent-events').innerHTML = events.filter(e => e.type !== 'telemetry').slice(-4).reverse().map(eventHtml).join('');
   const q = $('history-search').value.toLowerCase();
-  $('history-summary').textContent = events.length + ' recorded events · ' + (room.endedAt ? 'Closed at ' + clock(room.endedAt) + ' · Read-only' : 'Started ' + clock(room.startedAt));
-  $('history-events').innerHTML = events.filter(e => (e.actor + ' ' + e.text + ' ' + e.type).toLowerCase().includes(q)).map(eventHtml).join('') || '<div class="empty-state">No matching events.</div>';
+  const checkpoints = events.filter(e => e.type === 'telemetry').length;
+  const matching = events.filter(e => ($('history-telemetry').checked || e.type !== 'telemetry') && (e.actor + ' ' + e.text + ' ' + e.type).toLowerCase().includes(q));
+  $('history-summary').textContent = matching.length + ' matching events · ' + checkpoints + ' telemetry checkpoints · ' + (room.endedAt ? 'Closed at ' + clock(room.endedAt) + ' · Read-only' : 'Started ' + clock(room.startedAt));
+  $('history-events').innerHTML = matching.slice(-historyLimit).map(eventHtml).join('') || '<div class="empty-state">No matching events.</div>';
+  $('history-more').hidden = matching.length <= historyLimit;
 }
-$('history-search').oninput = renderHistory;
+$('history-search').oninput = $('history-telemetry').onchange = () => { historyLimit = 100; renderHistory(); };
+$('history-more').onclick = () => { historyLimit += 100; renderHistory(); };
 async function setView(next) {
   view = next;
   for (const v of ['live','history','validation']) $(v+'-view').hidden = v !== next;
   document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active',b.dataset.view === next));
   if (next === 'history' && room) {
-    try { room = await api('/api/rooms/' + roomId + '?viewer=' + encodeURIComponent(personId) + '&history=1'); renderRoom(); } catch (e) { toast(e.message); }
+    const target = roomId;
+    try { const result = await api('/api/rooms/' + target + '?viewer=' + encodeURIComponent(personId) + '&history=1'); applyRoom(result,true); renderRoom(); } catch (e) { toast(e.message); }
   }
   if (next === 'validation') { renderFaults(); renderResults(); }
   window.scrollTo({top:0,behavior:'smooth'});
@@ -503,20 +560,24 @@ $('invite').onclick = () => {
 $('room-manage').onclick = () => {
   const owner = room?.ownerId === personId;
   dialog('Room options', '<p>' + esc(room?.title || 'Incident') + ' · ' + (room?.endedAt ? 'Closed' : 'Live room') + '</p>' +
-    '<label class="dialog-field">New incident name<input id="new-title" maxlength="80" placeholder="Incident name"></label><button class="button primary" id="new-room">Start incident</button>' +
+    '<label class="dialog-field">New incident name<input id="new-title" maxlength="80" placeholder="Incident name"></label>' +
+    (cloud && !name ? '<label class="dialog-field">Your display name<input id="new-name" maxlength="40" placeholder="Your name"></label>' : '') +
+    '<button class="button primary" id="new-room">Start incident</button>' +
     '<button class="button secondary" id="reconnect-room">Reconnect room</button><button class="button secondary" id="leave-room">Leave room</button>' +
     (owner && !room?.endedAt ? '<button class="button secondary" id="edit-drones">Choose room drones</button><button class="button secondary" id="end-room">End incident</button>' : ''), 'INCIDENT CONTROLS');
   $('new-room').onclick = () => void safely(async () => {
     const title = $('new-title').value.trim(); if (!title) throw new Error('Enter an incident name');
+    if ($('new-name')) { name = $('new-name').value.trim(); if (!name) throw new Error('Enter your display name'); }
     const next = await api('/api/rooms',{title,ownerId:personId});
-    socket.emit('room:leave'); roomId = next.id; room = next; extraJoin = false; replayId = null;
+    socket.emit('room:leave'); roomId = next.id; room = next; joined = false; extraJoin = false; replayId = null;
     name ||= 'Site operator'; joinRequested = true; attempts = 0; history.replaceState(null,'','/?room=' + roomId);
     $('new-room').disabled = true; setView('live'); await joinRoom();
   });
   $('reconnect-room').onclick = () => { closeDialog(); reconnectRoom(); };
   $('leave-room').onclick = () => {
     stopLocationWatch(); socket.emit('room:leave'); joined = false; joinRequested = false;
-    sessionStorage.removeItem('incident.joined.' + roomId); renderSource(); closeDialog(); joinDialog();
+    sessionStorage.removeItem('incident.joined.' + roomId); updateJoinState(); renderRoom(); renderSource(); closeDialog();
+    if (cloud) watchRoom(); else joinDialog();
   };
   if ($('edit-drones')) $('edit-drones').onclick = () => void safely(async () => {
     const available = (await api('/api/source')).drones;
@@ -591,7 +652,9 @@ window.addEventListener('field:source-info', () => {
     '<p>Live aircraft require an approved FlytBase feed. The hosted demonstration uses name-only joining.</p>', 'SOURCE DETAILS');
 });
 
-setInterval(() => { updateElapsed(); updateVideoState(); }, 500);
+setInterval(() => {
+  updateElapsed(); renderFreshness(roomDrones().find(d => d.id === selected)); updateVideoState();
+}, 500);
 void (async () => {
   try { flags = await api('/api/lab/flags'); } catch {}
   try {

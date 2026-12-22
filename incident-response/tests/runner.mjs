@@ -228,6 +228,7 @@ try {
     await wait(async()=>await page.locator('#connection').innerText()==='Connected');
     await sleep(1200);
     await page.getByRole('button',{name:'History',exact:true}).click();
+    await page.locator('#history-telemetry').check();
     const ids=await page.locator('#history-events [data-event-id]').evaluateAll(els=>els.map(e=>e.dataset.eventId));
     const publicRecord=await get(BASE+'/api/rooms/'+roomId);
     const api=await get(BASE+'/api/rooms/'+roomId+'?viewer='+encodeURIComponent(publicRecord.ownerId));

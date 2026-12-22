@@ -9,7 +9,7 @@ Show the room overview and the source badge.
 “This is my Live Incident Response workspace. Imagine responders arriving at an industrial site. They need to agree on where the drones and people are, what the camera is showing, and what has already happened. I built the room around that shared picture. This hosted demonstration uses a server-generated simulation. Its source badge explains the connection state, and the local starter integration can use the Cockpit simulator.”
 
 0:40–1:35  |  PRODUCT WALKTHROUGH
-Select another drone, expand All fields, and point to the map and camera.
+Select Join incident and enter a display name. Select another drone, expand All fields, and point to the map and camera.
 
 “Selecting a drone changes the camera and telemetry together. Each value has a freshness state, and the detail view exposes additional fields. Live means the sample is recent. Delayed and stale mean its age has crossed a threshold. A disconnected source has its own state. Video freshness also depends on frames progressing. This matters because a frozen image can still look convincing.”
 

@@ -20,5 +20,6 @@ try {
   assert.equal(failed.length,3);
   for(const label of ['Rapid join','Telemetry freshness','Reconnect']) assert.ok(failed.some(s=>s.includes(label)),label+' was not detected');
   await page.getByRole('button',{name:'Clear injected bugs'}).click();
-  console.log('PASS 6/6 healthy and all three injected defects detected');
+  await run(6);
+  console.log('PASS 6/6 healthy, three injected defects detected, 6/6 after clearing');
 } finally {await browser.close();}

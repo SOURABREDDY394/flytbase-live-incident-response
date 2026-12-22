@@ -56,6 +56,7 @@
       <div class="heading-art" aria-hidden="true"><span>FIELD ATLAS</span><b>18° 33′ N</b></div>
       <div class="heading-actions">
         <div class="elapsed"><span class="micro">INCIDENT ELAPSED</span><strong id="elapsed">00:00:00</strong></div>
+        <button class="button secondary" id="join-incident" hidden>Join incident</button>
         <button class="button secondary" id="room-manage"><svg class="icon"><use href="#i-users"/></svg>Room options</button>
         <button class="button primary" id="invite"><svg class="icon"><use href="#i-link"/></svg>Invite</button>
       </div>
@@ -107,6 +108,7 @@
               <button id="expand-video" class="video-expand" aria-label="Expand video"><svg class="icon"><use href="#i-expand"/></svg></button>
               <div class="video-caption" id="video-caption">Awaiting feed</div>
             </div>
+            <div id="channel-health" class="channel-health" role="status" hidden></div>
             <div class="telemetry" id="telemetry">
               <div class="metric"><span><svg class="icon"><use href="#i-battery"/></svg>Battery</span><strong id="metric-battery">—</strong><small id="battery-age">Unavailable</small></div>
               <div class="metric"><span><svg class="icon"><use href="#i-alt"/></svg>Altitude</span><strong id="metric-altitude">—</strong><small id="altitude-age">Unavailable</small></div>
@@ -152,7 +154,10 @@
     <section id="history-view" class="view panel alternate-view" hidden>
       <div class="panel-head"><div class="section-title"><span class="index">01</span><div><div class="overline">CHRONOLOGICAL RECORD</div><h2>Incident history</h2></div></div>
         <input id="history-search" class="search" placeholder="Search the record" aria-label="Search history"></div>
-      <div id="history-summary" class="history-summary"></div><div id="history-events" class="event-list full-events"></div>
+      <div id="history-summary" class="history-summary"></div>
+      <div class="history-controls"><label><input type="checkbox" id="history-telemetry"> Include telemetry checkpoints</label></div>
+      <div id="history-events" class="event-list full-events"></div>
+      <button class="button secondary history-more" id="history-more" hidden>Load older events</button>
     </section>
     <section id="validation-view" class="view" hidden>
       <div class="validation-grid">

@@ -41,12 +41,18 @@ async function api(path,method,body) {
 }
 async function handle(c,m) {
   if(m.op==='api') return api(String(m.path||''),m.method||'GET',m.body||{});
-  if(m.op==='heartbeat') {if(c.roomId) await rooms.heartbeat(c.roomId,c.personId,c.id);return {ok:true};}
+  if(m.op==='heartbeat') {if(c.roomId&&c.personId) await rooms.heartbeat(c.roomId,c.personId,c.id);return {ok:true};}
   if(m.op!=='event') throw rooms.fail('Unknown operation');
   const b=m.body||{};
+  if(m.name==='room:watch') {
+    const r=await rooms.read(b.roomId);
+    if(c.roomId&&c.personId) await rooms.leave(c.roomId,c.personId,c.id);
+    c.roomId=b.roomId;c.personId=null;c.version=-1;void syncRoom(c.roomId);
+    return {room:await rooms.view(r)};
+  }
   if(m.name==='room:join') {
     if(c.roomId===b.roomId&&c.personId===b.personId) return {room:await rooms.view(await rooms.read(c.roomId),c.personId)};
-    if(c.roomId) await rooms.leave(c.roomId,c.personId,c.id);
+    if(c.roomId&&c.personId) await rooms.leave(c.roomId,c.personId,c.id);
     const room=await rooms.join(b.roomId,b,c.id);c.roomId=b.roomId;c.personId=b.personId;c.version=-1;
     void syncRoom(c.roomId);
     return {room};
@@ -89,8 +95,8 @@ function tick() {
       for(const c of roomClients(id)) emit(c,'source',filtered);
     }
     const last=maintenance.get(id)||0,now=Date.now();
-    if(now-last>=(store.subscriptionReady()?20000:4000)) {maintenance.set(id,now);void syncRoom(id);}
-    if(!r.endedAt&&feed.connected&&now-(r.lastSampleAt||0)>=30000&&!syncing.has('sample:'+id)) {
+    if(now-last>=(store.subscriptionReady()?10000:4000)) {maintenance.set(id,now);void syncRoom(id);}
+    if(!id.startsWith('demo')&&!r.endedAt&&feed.connected&&now-(r.lastSampleAt||0)>=30000&&!syncing.has('sample:'+id)) {
       syncing.set('sample:'+id,{});
       void (r.droneIds.length?rooms.checkpoint(id,feed):rooms.initializeAssets(id,feed))
         .catch(()=>{}).finally(()=>syncing.delete('sample:'+id));

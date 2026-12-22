@@ -2,13 +2,15 @@ const {randomUUID}=require('node:crypto');
 const {command,swap,notify}=require('./store.cjs');
 const {snapshot}=require('./source.cjs');
 const key=id=>`field-atlas:room:${id}`, log=id=>`${key(id)}:events`, presence=id=>`${key(id)}:presence`;
-const ttl=id=>id==='demo'?0:604800;
+const isDemo=id=>id==='demo'||id==='demo-v2';
+const ttl=id=>isDemo(id)?0:604800;
+const PRESENCE_MS=30000;
 function fail(message,status=400) {return Object.assign(new Error(message),{status});}
 function event(r,type,actor,text,extra={}) {
   const e={id:`${r.id}:${++r.seq}`,type,actor,text,at:Date.now(),...extra};r.events.push(e);return e;
 }
 function newRoom(title,ownerId,demo=false) {
-  const now=Date.now(),id=demo?'demo':randomUUID();
+  const now=Date.now(),id=demo?(demo==='demo'?'demo':'demo-v2'):randomUUID();
   const r={id,title,ownerId,startedAt:demo?now-18*60000-42000:now,endedAt:null,seq:0,version:0,
     droneIds:snapshot().drones.map(d=>d.id),participants:{},markers:[],events:[]};
   event(r,'system','System','Incident opened');
@@ -25,6 +27,8 @@ function newRoom(title,ownerId,demo=false) {
     event(r,'marker','Maya Chen','Marked East access point');
     event(r,'message','Maya Chen','East access point is clear. Staging at the gate.',{to:'all'});
     event(r,'message','Jordan Lee','Copy. Drone 1 is showing the east side.',{to:'all'});
+    for(const d of snapshot().drones.filter(d=>d.position)) event(r,'telemetry','Telemetry',
+      `${d.name} telemetry checkpoint`,{droneId:d.id,position:d.position,sourceAt:d.positionAt});
   }
   return r;
 }
@@ -36,7 +40,7 @@ async function create(title,ownerId,demo=false) {
 async function read(id) {
   if(!/^[\w-]{1,80}$/.test(id)) throw fail('Invalid room',404);
   const raw=await command('GET',key(id));
-  if(!raw&&id==='demo') return create('West Industrial Park',null,true);
+  if(!raw&&isDemo(id)) return create('West Industrial Park',null,id);
   if(!raw) throw fail('Room not found',404);
   return JSON.parse(raw);
 }
@@ -47,18 +51,22 @@ async function mutate(id,fn) {
     const r=JSON.parse(raw), before=r.seq, result=fn(r);
     if(result===false) return r;
     r.version++;const added=r.events.filter(e=>Number(e.id.split(':').at(-1))>before);
-    if(r.events.length>500) r.events=r.events.slice(-500);
+    if(r.events.length>540) {
+      const activity=r.events.filter(e=>e.type!=='telemetry').slice(-500);
+      const telemetry=r.events.filter(e=>e.type==='telemetry').slice(-40);
+      r.events=[...activity,...telemetry].sort((a,b)=>Number(a.id.split(':').at(-1))-Number(b.id.split(':').at(-1)));
+    }
     if(await swap(key(id),raw,JSON.stringify(r),ttl(id),log(id),added)) return r;
   }
   throw fail('Room is busy. Please retry.',409);
 }
 async function active(id) {
-  const members=await command('ZRANGEBYSCORE',presence(id),String(Date.now()-45000),'+inf');
+  const members=await command('ZRANGEBYSCORE',presence(id),String(Date.now()-PRESENCE_MS),'+inf');
   return new Set((members||[]).map(x=>String(x).split('|')[0]));
 }
 async function view(r,viewer='',history=false,liveSet=null) {
   const live=liveSet||await active(r.id), participants=Object.values(r.participants)
-    .filter(p=>p.demo||live.has(p.id)||Date.now()-p.joinedAt<300000).map(p=>p.demo?p:
+    .filter(p=>p.demo||live.has(p.id)).map(p=>p.demo?p:
     {...p,state:live.has(p.id)?'connected':'disconnected'});
   let events=r.events;
   if(history) {
@@ -72,11 +80,17 @@ async function join(id,b,connectionId) {
   const prior=await active(id);
   const r=await mutate(id,r=>{
     if(r.endedAt) throw fail('This incident is closed');
-    const old=r.participants[b.personId], now=Date.now();
+    const now=Date.now();
+    for(const [pid,p] of Object.entries(r.participants)) {
+      if(!p.demo&&pid!==r.ownerId&&pid!==b.personId&&!prior.has(pid)&&now-(p.lastSeenAt||p.joinedAt)>3600000) delete r.participants[pid];
+    }
+    const old=r.participants[b.personId];
     const p=old||{id:b.personId,role:String(b.role||'Participant').slice(0,40),joinedAt:now,
       latitude:18.5598,longitude:73.6928,locationAt:now};
-    p.name=String(b.name).trim().slice(0,40);p.state='connected';r.participants[p.id]=p;
-    if(!prior.has(p.id)) event(r,'presence',p.name,old?'Reconnected':'Joined the incident');
+    const nextName=String(b.name).trim().slice(0,40),reconnected=Boolean(old?.disconnectedAt);
+    if(old&&!reconnected&&old.name===nextName) return false;
+    p.name=nextName;p.state='connected';p.lastSeenAt=now;delete p.disconnectedAt;r.participants[p.id]=p;
+    if(!old||reconnected) event(r,'presence',p.name,old?'Reconnected':'Joined the incident');
   });
   await command('ZADD',presence(id),String(Date.now()),`${b.personId}|${connectionId}`);
   await command('EXPIRE',presence(id),'86400');
@@ -85,15 +99,17 @@ async function join(id,b,connectionId) {
 }
 async function heartbeat(id,personId,connectionId) {
   await command('ZADD',presence(id),String(Date.now()),`${personId}|${connectionId}`);
-  await command('ZREMRANGEBYSCORE',presence(id),'-inf',String(Date.now()-45000));
+  await command('ZREMRANGEBYSCORE',presence(id),'-inf',String(Date.now()-PRESENCE_MS));
   await command('EXPIRE',presence(id),'86400');
 }
 async function leave(id,personId,connectionId) {
   if(!id||!personId) return;
   await command('ZREM',presence(id),`${personId}|${connectionId}`);
   if(!(await active(id)).has(personId)) await mutate(id,r=>{
-    if(r.endedAt||!r.participants[personId]) return false;
-    event(r,'presence',r.participants[personId].name,'Disconnected');
+    const p=r.participants[personId];
+    if(r.endedAt||!p||p.disconnectedAt) return false;
+    p.disconnectedAt=p.lastSeenAt=Date.now();p.state='disconnected';
+    event(r,'presence',p.name,'Disconnected');
   });
   await notify(key(id));
 }
@@ -121,7 +137,9 @@ async function action(id,personId,b) {
     const actor=p.name;
     if(b.type==='message') {
       const text=String(b.text||'').trim().slice(0,1500);if(!text) throw fail('Message is empty');
-      if(b.clientId&&r.events.some(e=>e.type==='message'&&e.actorId===personId&&e.clientId===b.clientId)) return false;
+      const messageKey=b.clientId?`${personId}:${b.clientId}`:null;
+      if(messageKey&&((r.messageKeys||[]).includes(messageKey)||r.events.some(e=>e.type==='message'&&e.actorId===personId&&e.clientId===b.clientId))) return false;
+      if(messageKey) r.messageKeys=[...(r.messageKeys||[]),messageKey].slice(-2000);
       event(r,'message',actor,text,{to:r.participants[b.to]?b.to:'all',actorId:personId,context:b.context||null,clientId:b.clientId||null});
     } else if(b.type==='marker') {
       if(!Array.isArray(b.points)||!b.points.length) throw fail('Choose a map location');

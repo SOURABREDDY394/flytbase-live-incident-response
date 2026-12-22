@@ -60,7 +60,7 @@ class CloudSocket {
   on(n,fn){const a=this.handlers.get(n)||[];a.push(fn);this.handlers.set(n,a);return this;}
   fire(n,d){for(const fn of this.handlers.get(n)||[])fn(d);}
   opened(){if(!this.wanted||this.connected)return;this.connected=true;this.fire('connect');this.fire('lab:flags',flags);
-    clearInterval(this.beat);this.beat=setInterval(()=>void wire.request({op:'heartbeat'}).catch(()=>{}),15000);}
+    clearInterval(this.beat);this.beat=setInterval(()=>void wire.request({op:'heartbeat'}).catch(()=>{}),10000);}
   closed(){if(!this.connected)return;this.connected=false;clearInterval(this.beat);this.fire('disconnect');}
   async connect(){this.wanted=true;try{await wire.ensure();this.opened();}catch{if(this.wanted)wire.retry=setTimeout(()=>void this.connect(),1800);}return this;}
   disconnect(){this.wanted=false;wire.close();this.closed();return this;}

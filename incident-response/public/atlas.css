@@ -61,6 +61,16 @@ h1 {
 .preview-badge {font:600 9px/1.4 var(--mono);letter-spacing:.06em;text-transform:uppercase;
   border:1px solid #627052;border-radius:99px;padding:4px 8px;color:#d8c49b;background:#273326}
 .preview-badge:hover {border-color:var(--accent);color:var(--text)}
+.channel-health {margin:7px 0 0;color:var(--accent);font:11px/1.4 var(--mono)}
+.point-label {max-width:min(150px,32vw);overflow:hidden;text-overflow:ellipsis}
+.map-point.label-left .point-label,.map-point.drone.selected.label-left .point-label {
+  left:auto;right:calc(100% + 6px);top:50%;bottom:auto;transform:translateY(-50%);
+}
+.history-controls {padding:10px 20px;color:var(--muted);font-size:12px}
+.history-controls label {display:inline-flex;gap:8px;align-items:center;cursor:pointer}
+.history-controls input {accent-color:var(--accent)}
+.history-more {margin:12px 20px}
+.attach-label.disabled {opacity:.45;pointer-events:none}
 .coordinate-view .map-image,.coordinate-view .attribution {display:none}
 .coordinate-view .map-world {background:#253328 url('/atlas-lines.svg') center/cover}
 .coordinate-view .map-grid {opacity:.45;background-size:8.333% 16.666%}
@@ -138,6 +148,7 @@ h2 {font-size:22px;font-weight:620;letter-spacing:-.045em;color:#f0eddf}
   .workspace,.lower-grid,.validation-grid {grid-template-columns:1fr;gap:12px}
   .lower-grid {margin-top:12px}
   .panel {border-radius:13px}
+  .map-panel .panel-head {flex-wrap:wrap}
   .panel-head {min-height:64px;padding:13px 14px}
   .index {width:30px;height:30px}
   h2 {font-size:19px}
