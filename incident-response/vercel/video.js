@@ -1,5 +1,7 @@
-// The hosted preview uses bundled sample footage. The local application uses WHEP.
+import {playFeed as playWhep} from './live-whep.js';
+// The simulator uses bundled footage. Connected feeds use the original WHEP player.
 export function playFeed(url, video, onConnection) {
+  if(!url.startsWith('/media/')) return playWhep(url,video,onConnection);
   const playing = () => onConnection('playing');
   const error = () => onConnection('unavailable');
   video.addEventListener('playing', playing);

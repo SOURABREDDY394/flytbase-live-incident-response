@@ -1,5 +1,6 @@
 import { project, unproject, freshness } from './geo.js';
 import { playFeed } from './whep.js';
+import { configureLiveMap } from './live-map.js';
 
 const $ = id => document.getElementById(id);
 const icon = name => '<svg class="icon" aria-hidden="true"><use href="#i-' + name + '"/></svg>';
@@ -14,7 +15,7 @@ sessionStorage.setItem('incident.person', personId);
 let name = sessionStorage.getItem('incident.name') || (queryRoom ? '' : 'Site operator');
 let roomId = queryRoom || 'demo', room = null, source = { drones: [], connected: false };
 let flags = { doubleJoin: false, staleLive: false, duplicateReplay: false };
-let joined = false, joinRequested = !queryRoom, connectedOnce = false, pending = 0, attempts = 0;
+let joined = false, joinRequested = !queryRoom || !!sessionStorage.getItem('incident.joined.' + queryRoom), connectedOnce = false, pending = 0, attempts = 0;
 let extraJoin = false, replayId = null, selected = null, view = 'live', commTab = 'chat';
 let mediaKey = '', stopFeed = null, mediaState = 'unavailable', lastFrame = 0, lastProgress = 0;
 let frameGeneration = 0;
@@ -62,6 +63,9 @@ async function joinRoom() {
     pending--;
     if (err || result?.error) {
       if ($('join-submit')) $('join-submit').disabled = false;
+      if (result?.error) void api('/api/rooms/' + roomId + '?viewer=' + encodeURIComponent(personId)).then(r => {
+        if (r.endedAt && r.id === roomId) { room = r; joined = false; joinRequested = false; closeDialog(); renderRoom(); void setView('history'); }
+      }).catch(() => {});
       toast(result?.error || 'Unable to join'); return;
     }
     if (flags.doubleJoin && attempt > 1 && pending > 0) extraJoin = true;
@@ -69,6 +73,7 @@ async function joinRoom() {
     if (flags.doubleJoin && attempt > 1 && joinRequested) extraJoin = true;
     joined = true; joinRequested = true;
     sessionStorage.setItem('incident.name', name);
+    sessionStorage.setItem('incident.joined.' + roomId, '1');
     room = result.room; closeDialog(); renderRoom(); void flushOutbox();
   });
 }
@@ -97,9 +102,18 @@ window.addEventListener('offline', () => socket.disconnect());
 window.addEventListener('online', () => socket.connect());
 socket.on('room', data => {
   if (data.id !== roomId) return;
+  if (view === 'history' && room?.events) {
+    const merged = new Map(room.events.map(e => [e.id,e]));
+    for (const e of data.events) merged.set(e.id,e);
+    data.events = [...merged.values()].sort((a,b) => Number(a.id.split(':').at(-1))-Number(b.id.split(':').at(-1)));
+  }
   room = data; renderRoom();
 });
-socket.on('source', data => { source = data; renderSource(); });
+socket.on('source', data => {
+  source = data;
+  if (data.mode === 'flytbase') configureLiveMap(data);
+  renderSource();
+});
 socket.on('lab:flags', data => {
   flags = data;
   if (!flags.doubleJoin) extraJoin = false;
@@ -468,7 +482,7 @@ async function setView(next) {
   for (const v of ['live','history','validation']) $(v+'-view').hidden = v !== next;
   document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active',b.dataset.view === next));
   if (next === 'history' && room) {
-    try { room = await api('/api/rooms/' + roomId + '?viewer=' + encodeURIComponent(personId)); renderRoom(); } catch (e) { toast(e.message); }
+    try { room = await api('/api/rooms/' + roomId + '?viewer=' + encodeURIComponent(personId) + '&history=1'); renderRoom(); } catch (e) { toast(e.message); }
   }
   if (next === 'validation') { renderFaults(); renderResults(); }
   window.scrollTo({top:0,behavior:'smooth'});
@@ -483,7 +497,7 @@ function updateElapsed() {
 }
 $('invite').onclick = () => {
   const link = location.origin + '/?room=' + encodeURIComponent(roomId);
-  dialog('Invite a participant', '<p>' + (window.__FIELD_PREVIEW__ ? 'This hosted preview shares rooms between tabs in the same browser. Open the link in another tab to try it.' : 'Share this incident link with someone who needs to join.') + '</p><label class="dialog-field">Room link<input id="invite-link" readonly value="' + esc(link) + '"></label><button class="button primary" id="copy-invite">Copy link</button>', 'ROOM INVITATION');
+  dialog('Invite a participant', '<p>' + (window.__FIELD_CLOUD__ ? 'Share this room link with another participant. Changes appear across connected browsers.' : window.__FIELD_PREVIEW__ ? 'This hosted preview shares rooms between tabs in the same browser.' : 'Share this incident link with someone who needs to join.') + '</p><label class="dialog-field">Room link<input id="invite-link" readonly value="' + esc(link) + '"></label><button class="button primary" id="copy-invite">Copy link</button>', 'ROOM INVITATION');
   $('copy-invite').onclick = () => void safely(async () => { await navigator.clipboard.writeText(link); toast('Invite link copied'); });
 };
 $('room-manage').onclick = () => {
@@ -501,11 +515,12 @@ $('room-manage').onclick = () => {
   });
   $('reconnect-room').onclick = () => { closeDialog(); reconnectRoom(); };
   $('leave-room').onclick = () => {
-    stopLocationWatch(); socket.emit('room:leave'); joined = false; joinRequested = false; renderSource(); closeDialog(); joinDialog();
+    stopLocationWatch(); socket.emit('room:leave'); joined = false; joinRequested = false;
+    sessionStorage.removeItem('incident.joined.' + roomId); renderSource(); closeDialog(); joinDialog();
   };
   if ($('edit-drones')) $('edit-drones').onclick = () => void safely(async () => {
     const available = (await api('/api/source')).drones;
-    dialog('Choose room drones', '<p>Select the simulator feeds to include in this incident.</p>' +
+    dialog('Choose room drones', '<p>Select the aircraft feeds to include in this incident.</p>' +
       available.map(d => '<label class="check-row"><input type="checkbox" value="' + esc(d.id) + '" ' +
         (room.droneIds.includes(d.id) ? 'checked' : '') + '>' + esc(d.name) + '</label>').join('') +
       '<button class="button primary" id="save-drones">Save drone list</button>', 'INCIDENT ASSETS');
@@ -563,10 +578,18 @@ $('run-validation').onclick = () => void safely(async () => {
 $('submit-open').onclick = () => {
   dialog('Submission package', '<p>The portal accepts public links to your design PDF and a walkthrough in your own voice. Review both before submitting.</p>' +
     '<a class="dialog-link" href="/artifacts/FlytBase-Design.pdf" download>Design document <span>Download PDF ↓</span></a>' +
-    '<a class="dialog-link" href="/artifacts/FlytBase-Walkthrough-Draft.mp4" download>Walkthrough preview <span>Download MP4 ↓</span></a>' +
+    '<a class="dialog-link" href="/artifacts/Loom-Walkthrough.txt" download>Speaking guide <span>Download script ↓</span></a>' +
+    '<a class="dialog-link" href="/artifacts/FlytBase-Walkthrough-Draft.mp4" download>Silent visual preview <span>Download MP4 ↓</span></a>' +
     '<a class="dialog-link" href="/record.html" target="_blank" rel="noreferrer">Record your voice <span>Open recorder ↗</span></a>' +
     '<a class="button primary" href="https://eval.lifeatflytbase.com/assignment/c10b3255-10a5-437d-a675-4ab0e1db8481" target="_blank" rel="noreferrer">Open FlytBase portal ↗</a>', 'REVIEW AND SUBMIT');
 };
+
+window.addEventListener('field:source-info', () => {
+  const live = source.mode === 'flytbase';
+  dialog('Data source', '<p>' + (live ? 'This room is connected to a configured FlytBase-compatible telemetry stream.' : 'This room is receiving a server-generated simulation. All connected participants see the same incident state and telemetry timeline.') + '</p>' +
+    '<div class="asset-meta"><div><span>Mode</span><b>' + (live ? 'FlytBase' : 'Server simulation') + '</b></div><div><span>Source status</span><b>' + (source.connected ? 'Connected' : 'Disconnected') + '</b></div></div>' +
+    '<p>Live aircraft require an approved FlytBase feed. The hosted demonstration uses name-only joining.</p>', 'SOURCE DETAILS');
+});
 
 setInterval(() => { updateElapsed(); updateVideoState(); }, 500);
 void (async () => {
@@ -575,7 +598,7 @@ void (async () => {
     const initial = await api('/api/rooms/' + roomId + '?viewer=' + encodeURIComponent(personId));
     room = initial; renderRoom();
     if (room.endedAt) { joinRequested = false; await setView('history'); }
-    else if (queryRoom) joinDialog();
+    else if (queryRoom && !joinRequested) joinDialog();
   } catch (e) { joinRequested = false; dialog('Room unavailable','<p>' + esc(e.message) + '</p>'); }
   renderFaults(); socket.connect();
   try { const r = await api('/api/validation/report'); report = r.report; validating = r.running; renderResults(); } catch {}

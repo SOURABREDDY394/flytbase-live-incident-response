@@ -1,59 +1,61 @@
-const $=id=>document.getElementById(id);
-const video=$('preview');
-const cues=await (await fetch('/narration.json')).json();
-let recorder, stream, mic, chunks=[], drawing=false, animation, objectUrl;
+const $=id=>document.getElementById(id), video=$('preview');
+let sections=[],index=0,recorder,screen,mic,combined,chunks=[],objectUrl,timer,started=0,elapsed=0;
+try {
+  const text=await (await fetch('/artifacts/Loom-Walkthrough.txt')).text();
+  sections=text.split(/(?=^\d+:\d+–\d+:\d+\s+\|)/m).slice(1).map(s=>{
+    const [heading,...lines]=s.trim().split('\n');return {heading,text:lines.join('\n').trim()};
+  });
+} catch {}
 function cue() {
-  const c=cues.find(x=>video.currentTime>=x.start&&video.currentTime<x.end)||cues.at(-1);
-  $('cue-title').textContent=c.title; $('cue-text').textContent=c.text;
+  const s=sections[index];$('cue-count').textContent=s?`SECTION ${index+1} / ${sections.length}`:'SPEAKING GUIDE';
+  $('cue-title').textContent=s?.heading.split('|').at(-1).trim()||'Guide unavailable';
+  $('cue-text').textContent=s?.text||'Download the full script below.';
+  $('previous').disabled=index===0;$('next').disabled=index>=sections.length-1;
 }
-video.addEventListener('timeupdate',cue); cue();
-const canvas=document.createElement('canvas'); canvas.width=1280; canvas.height=720;
-const ctx=canvas.getContext('2d');
-function draw() {
-  if(!drawing) return;
-  if(video.readyState>=2) ctx.drawImage(video,0,0,canvas.width,canvas.height);
-  animation=requestAnimationFrame(draw);
+$('previous').onclick=()=>{if(index>0)index--;cue();};
+$('next').onclick=()=>{if(index<sections.length-1)index++;cue();};cue();
+function stopTracks() {
+  for(const stream of [screen,mic,combined]) stream?.getTracks().forEach(t=>t.stop());
+  clearInterval(timer);screen=mic=combined=null;
 }
-function cleanup() {
-  drawing=false; cancelAnimationFrame(animation);
-  stream?.getTracks().forEach(t=>t.stop()); mic?.getTracks().forEach(t=>t.stop());
-  $('begin').disabled=false; $('pause').disabled=true; $('finish').disabled=true;
-  video.controls=true;
+function buttons(active) {
+  $('begin').disabled=active;$('pause').disabled=!active;$('finish').disabled=!active;
+}
+function updateClock() {
+  const seconds=Math.floor((elapsed+(recorder?.state==='recording'?performance.now()-started:0))/1000);
+  $('record-status').textContent=`${recorder?.state==='paused'?'Paused':'Recording'} · ${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')} / 10:00`;
+  if(seconds>=600&&recorder?.state!=='inactive') recorder.stop();
 }
 $('begin').onclick=async()=>{
-  if(!window.MediaRecorder||!canvas.captureStream||!navigator.mediaDevices?.getUserMedia) {
-    $('record-status').textContent='Recording requires a modern browser on localhost.'; return;
+  if(!navigator.mediaDevices?.getDisplayMedia||!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder) {
+    $('record-status').textContent='Screen recording requires a supported desktop browser on HTTPS or localhost.';return;
   }
-  $('begin').disabled=true; $('download').hidden=true;
+  $('begin').disabled=true;$('download').hidden=true;
   try {
+    screen=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:30},audio:false});
     mic=await navigator.mediaDevices.getUserMedia({audio:true});
-    video.currentTime=0; video.controls=false; video.muted=true;
-    drawing=true; draw(); stream=canvas.captureStream(30);
-    const combined=new MediaStream([...stream.getVideoTracks(),...mic.getAudioTracks()]);
-    const type=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
-    recorder=new MediaRecorder(combined,type?{mimeType:type}:{});
-    chunks=[];
-    recorder.ondataavailable=e=>{if(e.data.size) chunks.push(e.data);};
+    combined=new MediaStream([...screen.getVideoTracks(),...mic.getAudioTracks()]);
+    const mime=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+    recorder=new MediaRecorder(combined,{...(mime?{mimeType:mime}:{}),videoBitsPerSecond:2500000});
+    chunks=[];elapsed=0;started=performance.now();video.srcObject=screen;video.controls=false;video.muted=true;void video.play();
+    recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
     recorder.onstop=()=>{
-      cleanup();
-      if(objectUrl) URL.revokeObjectURL(objectUrl);
+      video.srcObject=null;stopTracks();buttons(false);$('pause').textContent='Pause';
+      if(objectUrl)URL.revokeObjectURL(objectUrl);
       objectUrl=URL.createObjectURL(new Blob(chunks,{type:recorder.mimeType||'video/webm'}));
-      $('download').href=objectUrl; $('download').hidden=false;
-      $('record-status').textContent='Recording ready. Download and review it.';
+      video.src=objectUrl;video.controls=true;video.muted=false;$('download').href=objectUrl;$('download').hidden=false;
+      $('record-status').textContent='Recording ready. Review and download it.';
     };
-    recorder.start(1000); await video.play();
-    $('pause').disabled=false; $('finish').disabled=false; $('record-status').textContent='Recording your microphone…';
-  } catch(e) {
-    if(recorder&&recorder.state!=='inactive') recorder.stop();
-    cleanup(); $('record-status').textContent='Microphone recording could not start. Check browser permission and try again.';
+    screen.getVideoTracks()[0].onended=()=>{if(recorder.state!=='inactive')recorder.stop();};
+    recorder.start(1000);buttons(true);timer=setInterval(updateClock,500);updateClock();
+  } catch {
+    video.srcObject=null;stopTracks();buttons(false);
+    $('record-status').textContent='Recording could not start. Check screen and microphone permissions, then try again.';
   }
 };
-$('pause').onclick=async()=>{
-  if(recorder?.state==='recording') {
-    recorder.pause(); video.pause(); $('pause').textContent='Resume'; $('record-status').textContent='Paused.';
-  } else if(recorder?.state==='paused') {
-    recorder.resume(); await video.play(); $('pause').textContent='Pause'; $('record-status').textContent='Recording your microphone…';
-  }
+$('pause').onclick=()=>{
+  if(recorder?.state==='recording') {elapsed+=performance.now()-started;recorder.pause();$('pause').textContent='Resume';}
+  else if(recorder?.state==='paused') {started=performance.now();recorder.resume();$('pause').textContent='Pause';}
+  updateClock();
 };
-function finish() { if(recorder&&recorder.state!=='inactive') { video.pause(); recorder.stop(); $('pause').textContent='Pause'; } }
-$('finish').onclick=finish; video.addEventListener('ended',finish);
+$('finish').onclick=()=>{if(recorder&&recorder.state!=='inactive')recorder.stop();};

@@ -1,0 +1,10 @@
+{
+  "name": "flytbase-room-cloud",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "redis": "^5.0.0",
+    "socket.io-client": "^4.8.1",
+    "ws": "^8.18.0"
+  }
+}

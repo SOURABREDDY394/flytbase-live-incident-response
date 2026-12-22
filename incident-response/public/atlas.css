@@ -60,6 +60,11 @@ h1 {
 .subtitle {color:#b8c2b2;font-size:15px;letter-spacing:.01em}
 .preview-badge {font:600 9px/1.4 var(--mono);letter-spacing:.06em;text-transform:uppercase;
   border:1px solid #627052;border-radius:99px;padding:4px 8px;color:#d8c49b;background:#273326}
+.preview-badge:hover {border-color:var(--accent);color:var(--text)}
+.coordinate-view .map-image,.coordinate-view .attribution {display:none}
+.coordinate-view .map-world {background:#253328 url('/atlas-lines.svg') center/cover}
+.coordinate-view .map-grid {opacity:.45;background-size:8.333% 16.666%}
+.coordinate-view .map-shade {background:radial-gradient(ellipse at center,transparent 35%,#111b1480)}
 .heading-actions {align-self:flex-end;margin-bottom:4px}
 .elapsed {border-color:var(--line2);padding-right:20px}
 .elapsed strong {color:#e7e8d7}

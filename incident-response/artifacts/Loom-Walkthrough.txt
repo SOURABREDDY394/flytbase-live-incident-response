@@ -1,0 +1,47 @@
+FLYTBASE LIVE INCIDENT RESPONSE
+Suggested Loom walkthrough · 6–8 minutes · Speak in your own voice
+
+Use this as a guide. Adapt the wording to your own experience and verify the page before recording. Keep the video under ten minutes. The hosted source is a simulator unless an approved FlytBase feed has actually been connected.
+
+0:00–0:40  |  INTRODUCTION
+Show the room overview and the source badge.
+
+“This is my Live Incident Response workspace. Imagine responders arriving at an industrial site. They need to agree on where the drones and people are, what the camera is showing, and what has already happened. I built the room around that shared picture. This hosted demonstration uses a server-generated simulation. Its source badge explains the connection state, and the local starter integration can use the Cockpit simulator.”
+
+0:40–1:35  |  PRODUCT WALKTHROUGH
+Select another drone, expand All fields, and point to the map and camera.
+
+“Selecting a drone changes the camera and telemetry together. Each value has a freshness state, and the detail view exposes additional fields. Live means the sample is recent. Delayed and stale mean its age has crossed a threshold. A disconnected source has its own state. Video freshness also depends on frames progressing. This matters because a frozen image can still look convincing.”
+
+“I can mark a point or an area, discuss it in chat, and share my location or a site photo. The room also supports direct messages. A participant can join using the invite link. The history keeps an ordered record, and closing the incident freezes its view for review.”
+
+1:35–2:35  |  ARCHITECTURE
+Show the design document’s first page or describe its diagram.
+
+“There are three parts. The source adapter supplies drone data. The room service handles membership, actions and an ordered event record. Browser clients render the map, camera and conversation. In the local version the bridge subscribes to the starter’s Socket.IO topics and uses WHEP video. In the hosted version a server-timed simulator supplies the shared timeline and bundled camera clips.”
+
+“The hosted room service uses WebSockets for updates and Redis for shared state and events. Separate function instances can serve different participants. Redis notifications carry changes between instances, with periodic reconciliation for missed notifications. Messages queued during an interruption retain a stable identifier so a retry can be recorded once.”
+
+2:35–3:30  |  DIRECTING THE BUILD
+Return to the room or show the design brief.
+
+“I used Codex in successive passes. I separated the work into source integration, the room experience and independent browser verification. I defined what each pass needed to show and checked the running behavior before moving on. I also requested a hosted shared service after the local version, which made the difference between browser-local simulation and shared state explicit. I reviewed the tradeoffs through the tests and documented the remaining limits.”
+
+3:30–4:45  |  TESTING STRATEGY
+Open Validation. Run checks with all switches off.
+
+“A successful request does not prove that the screen is correct. The local Playwright suite uses two browser sessions and compares the screen with the socket-derived view, room API and simulator. It independently projects map coordinates, checks telemetry age and altitude, verifies camera progression and exercises joining, messages, recovery and history. Time tolerances allow for updates between observations.”
+
+“The hosted checker runs six browser checks against the shared service. It checks map positions, selected telemetry, camera playback, rapid join, chat and reconnect identity. Here the healthy run should pass all six. The checker observes behavior and never reads the fault switches. The local suite also captures screenshots and traces for investigation.”
+
+4:45–5:45  |  ONE-MINUTE FAULT DEMO
+Turn on Double join and Stale data shown as live. Run checks and wait for the result. Scroll to the failed checks. Clear the switches afterward.
+
+“I’ll introduce two realistic faults. First, a rapid double click can duplicate a participant. Second, a frozen telemetry value can be labelled live. I’ll run the same checker again. It compares visible participants with the room record, and the displayed telemetry state with the source. The failed rows identify the disagreement. I’ll clear the faults now. The third switch repeats an event after reconnect, which the checker detects by comparing event identities and order.”
+
+5:45–6:40  |  JUDGMENT AND NEXT STEPS
+Show the design brief or return to the room.
+
+“I chose these defects because they can change a responder’s understanding without making the whole page fail. The local healthy run passed fourteen checks. The shared-service test passed six, and the three injected defects produced three failures in that hosted checker. I also tested joining, chat, an offline send, reload and closure across two local server instances.”
+
+“This remains a prototype. Name-only joining is suitable for the demonstration. The hosted feed is simulated, and a real FlytBase connection needs an approved source and validation with its actual data. With two more weeks I would measure latency and resource use under load, test long sessions on poor phone networks, expand accessibility coverage, and define production access and retention requirements. Thank you for reviewing the work.”

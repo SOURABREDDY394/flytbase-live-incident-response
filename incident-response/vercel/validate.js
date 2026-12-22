@@ -14,7 +14,7 @@ export async function validate() {
     catch(e) {checks.push({name,pass:false,detail:e.message});}
   }
   await check('Map positions match the simulator',async()=>{
-    const meta=await get('/map-metadata.json'), source=window.__preview.sourceView();
+    const meta=window.__fieldMapMeta||await get('/map-metadata.json'), source=window.__preview.sourceView();
     const markers=[...document.querySelectorAll('#map-points [data-kind="drone"]')];
     assert(markers.length>0,'No aircraft are displayed');
     for(const el of markers) {

@@ -2,11 +2,26 @@
 
 This local prototype extends the FlytBase starter kit with a shared incident room and an independent browser validation runner. The original Cockpit and control panel remain available.
 
-## Hosted preview
+## Shared hosted service
 
-The repository includes a Vercel configuration at the starter root. Its build creates a static, interactive browser simulation with sample camera footage. Room state is stored in the current browser and shared between tabs on the same origin. It does not connect to the local starter services or share rooms across devices. The preview runs six in-browser checks and demonstrates the three injected defects. Use the local stack below for the full socket, simulator, WHEP and Playwright workflows.
+The Vercel build serves the room interface and a WebSocket function. Redis holds room state, presence and an ordered event stream. Notifications propagate changes between function instances, with periodic reconciliation when notifications are unavailable. The browser reconnects and retries queued messages with stable identifiers. Hosted telemetry is a server-timed simulation with bundled camera clips. A source badge identifies the current mode.
 
-To build the preview locally from this folder, run `node vercel/build.mjs` and serve `vercel-dist` with a static web server. The generated folder is excluded from Git.
+The hosted checker runs six browser checks and can demonstrate all three injected defects. The full local Playwright suite also compares the starter socket view and simulator snapshot. The hosted checker runs in the browser, while the local suite collects traces and screenshots.
+
+For a local shared-service run, start a dedicated Redis instance and run the following from this folder.
+
+~~~powershell
+npm ci --prefix cloud
+node vercel/build.mjs
+$env:REDIS_URL = 'redis://127.0.0.1:6385'
+node cloud/dev.cjs
+~~~
+
+Open http://localhost:4190. Set `PORT` to use another port. A Vercel deployment needs a Redis integration with `KV_REST_API_URL` and `KV_REST_API_TOKEN`, or the corresponding Upstash variables. `KV_URL` enables cross-instance notifications. The build and function configuration live in the repository root. Never commit connection values.
+
+The optional compatible socket adapter is selected with `FLYTBASE_SOCKET_URL`, `FLYTBASE_ORG_ID` and, when needed, `FLYTBASE_SOCKET_AUTH_JSON`. It expects the starter’s device list and telemetry topic format. No real tenant was available for validation. Use an approved data source and a deployment appropriate for that data before enabling it. The public demonstration uses display names and room links and is unsuitable for private operational data.
+
+Room snapshots retain 500 recent events. The event stream is capped at approximately 10,000 entries and non-demo rooms expire after seven days of inactivity. Telemetry checkpoints occur every 30 seconds while a room is connected. These bounds and the function duration limit matter for long sessions. Redis notifications have a polling fallback. Load and retention requirements need separate validation.
 
 ## Start
 
@@ -41,8 +56,8 @@ The project download includes reports and screenshots. Full Playwright traces ca
 
 ## Deliverables
 
-**Submit** opens the local review panel. The portal requires publicly open links to the PDF and video. The walkthrough preview has no narration. Open **Record your voice** to play it while recording your own narration. The recorder downloads a WebM locally. Review and upload the final video and PDF to a service you choose, then paste their links into the FlytBase portal.
+**Submit** opens the review panel with the two-page PDF, speaking guide, silent visual preview and recording studio. Use the guide while recording the live room in Loom, or use **Record your voice** to capture a browser tab and microphone locally. The studio downloads a WebM. Review the recording, upload the PDF and narrated video to a public-link service, and paste their links into the FlytBase portal. The silent preview cannot satisfy the voice requirement.
 
 ## Limitations
 
-This is a local demonstration. Joining uses a display name and room link. It has no production access control or identity verification. The JSON record is local to one process, and telemetry checkpoints are sampled every 30 seconds. Device location is requested only when the user selects it. The browser checks cover selected workflows and a short stability sample, not exhaustive accessibility or long-duration load. The cached map and video require the starter's default local setup.
+This is a demonstration. Joining uses a display name and room link. The local JSON record is confined to one process. Device location is requested only when the user selects it. The checks cover selected workflows and a short stability sample, with additional work needed for long-duration load and accessibility. The cached map and local video use the starter’s default setup. The hosted service uses a coordinate grid for a configured live feed until a site map is provided.

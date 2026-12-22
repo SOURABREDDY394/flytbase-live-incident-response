@@ -7,7 +7,9 @@
     "start": "node server.mjs",
     "local": "node tools/run-local.mjs",
     "test": "node tests/runner.mjs",
-    "capture": "node tools/capture.mjs"
+    "capture": "node tools/capture.mjs",
+    "test:cloud": "node tests/cloud-verify.mjs",
+    "test:cross-instance": "node tests/cloud-cross-instance.mjs"
   },
   "dependencies": {
     "socket.io": "^4.8.1",

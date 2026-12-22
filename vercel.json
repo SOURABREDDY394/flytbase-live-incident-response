@@ -1,6 +1,7 @@
 {
   "framework": null,
-  "installCommand": "echo 'No dependencies required for the browser preview'",
+  "installCommand": "npm ci --prefix incident-response/cloud --omit=dev --no-audit --no-fund",
   "buildCommand": "node incident-response/vercel/build.mjs",
-  "outputDirectory": "incident-response/vercel-dist"
+  "outputDirectory": "incident-response/vercel-dist",
+  "functions": {"api/live.js": {"maxDuration": 120}}
 }
