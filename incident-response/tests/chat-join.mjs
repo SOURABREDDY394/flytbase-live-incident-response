@@ -5,15 +5,27 @@ const exe=[process.env.CHROME_PATH,'C:/Program Files/Google/Chrome/Application/c
 const browser=await chromium.launch({...(exe?{executablePath:exe}:{}),headless:true});
 const url=process.env.ROOM_URL||'http://localhost:4190';
 try {
-  const a=await browser.newPage(), b=await browser.newPage();
+  const context=await browser.newContext();
+  const a=await context.newPage(), b=await context.newPage();
   await a.goto(url); await a.waitForFunction(()=>document.querySelector('#connection')?.textContent.includes('Connected'),null,{timeout:30000});
   const id=await a.evaluate(async()=>{
-    const r=await fetch('/api/rooms',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({title:'Chat verification',ownerId:localStorage.getItem('incident.person.v2')})});
+    const r=await fetch('/api/rooms',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({title:'Chat verification',ownerId:sessionStorage.getItem('incident.person.v2')})});
     return (await r.json()).id;
   });
   await b.goto(url+'/?room='+id);
   await b.locator('#join-name').fill('Chat recipient');await b.locator('#join-submit').click();
   await b.waitForFunction(()=>document.querySelector('#connection')?.dataset.roomJoined==='true',null,{timeout:30000});
+  const recipientId=await b.evaluate(()=>sessionStorage.getItem('incident.person.v2'));
+  await b.reload();
+  await b.waitForFunction(()=>document.querySelector('#connection')?.dataset.roomJoined==='true',null,{timeout:30000});
+  assert.equal(await b.evaluate(()=>sessionStorage.getItem('incident.person.v2')),recipientId);
+  assert.notEqual(await a.evaluate(()=>sessionStorage.getItem('incident.person.v2')),recipientId);
+  const duplicatePromise=context.waitForEvent('page');
+  await b.evaluate(()=>window.open(location.href,'_blank'));
+  const duplicate=await duplicatePromise;
+  await duplicate.waitForFunction(()=>!!sessionStorage.getItem('incident.person.v2'),null,{timeout:30000});
+  await duplicate.waitForFunction(id=>sessionStorage.getItem('incident.person.v2')!==id,recipientId,{timeout:30000});
+  await duplicate.close();
   await a.goto(url+'/?room='+id);
   await a.locator('#dialog-close').click();
   await a.waitForFunction(()=>[...document.querySelector('#recipient').options].some(o=>o.textContent==='Chat recipient'),null,{timeout:30000});
@@ -27,4 +39,3 @@ try {
   assert.equal(await a.locator('#chat-input').inputValue(),'');
   console.log('PASS direct draft, join, delivery and deduplication');
 } finally {await browser.close();}
-

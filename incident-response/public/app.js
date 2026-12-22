@@ -11,13 +11,52 @@ const age = at => !Number.isFinite(at) ? 'No data' : Math.max(0, Math.round((Dat
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 const queryRoom = new URLSearchParams(location.search).get('room');
 const cloud = Boolean(window.__FIELD_CLOUD__);
-const identityStore = cloud ? localStorage : sessionStorage;
-const personId = identityStore.getItem('incident.person.v2') || crypto.randomUUID();
-identityStore.setItem('incident.person.v2', personId);
-let name = identityStore.getItem('incident.name.v2') || (cloud || queryRoom ? '' : 'Site operator');
+// Keep identity through reloads while giving separate tabs their own identity.
+const embedded = window.self !== window.top;
+const memory = new Map();
+const identityStore = embedded ? {
+  getItem:key => memory.get(key) ?? null, setItem:(key,value) => memory.set(key,String(value)),
+  removeItem:key => memory.delete(key), key:i => [...memory.keys()][i] ?? null,
+  get length() { return memory.size; }
+} : sessionStorage;
+const migrating = cloud && Array.from({length:identityStore.length},(_,i) => identityStore.key(i))
+  .some(key => key?.startsWith('incident.joined.'));
+const legacyId = migrating ? localStorage.getItem('incident.person.v2') : null;
+let tabId = identityStore.getItem('incident.person.v2') || legacyId || crypto.randomUUID();
+const tabInstance = crypto.randomUUID();
+let identityChannel, probing = true;
+function openIdentityChannel() {
+  if (embedded || !('BroadcastChannel' in window)) return;
+  identityChannel = new BroadcastChannel('incident.tab-identity.v1');
+  identityChannel.onmessage = ({data}) => {
+    if (data.type === 'probe' && data.personId === tabId && data.instance !== tabInstance) {
+      identityChannel.postMessage({type:'occupied', instance:data.instance});
+    } else if (probing && data.type === 'occupied' && data.instance === tabInstance) {
+      tabId = crypto.randomUUID();
+      identityStore.setItem('incident.person.v2',tabId);
+      identityStore.removeItem('incident.name.v2');
+      identityStore.removeItem('incident.outbox');
+      for (const key of Array.from({length:identityStore.length},(_,i) => identityStore.key(i))) {
+        if (key.startsWith('incident.joined.')) identityStore.removeItem(key);
+      }
+    }
+  };
+}
+openIdentityChannel();
+// A duplicated tab can inherit sessionStorage from its opener.
+if (identityChannel && identityStore.getItem('incident.person.v2')) {
+  identityChannel.postMessage({type:'probe',personId:tabId,instance:tabInstance});
+  await new Promise(resolve => setTimeout(resolve,250));
+}
+probing = false;
+const personId = tabId;
+identityStore.setItem('incident.person.v2',personId);
+window.addEventListener('pagehide',() => identityChannel?.close());
+window.addEventListener('pageshow',e => { if (e.persisted) openIdentityChannel(); });
+let name = identityStore.getItem('incident.name.v2') || (legacyId && legacyId === personId ? localStorage.getItem('incident.name.v2') : '') || (cloud || queryRoom ? '' : 'Site operator');
 let roomId = queryRoom || (cloud ? 'demo-v2' : 'demo'), room = null, source = { drones: [], connected: false };
 let flags = { doubleJoin: false, staleLive: false, duplicateReplay: false };
-let joined = false, joinRequested = !!sessionStorage.getItem('incident.joined.' + roomId) || (!cloud && !queryRoom), connectedOnce = false, pending = 0, attempts = 0;
+let joined = false, joinRequested = !!identityStore.getItem('incident.joined.' + roomId) || (!cloud && !queryRoom), connectedOnce = false, pending = 0, attempts = 0;
 let extraJoin = false, replayId = null, selected = null, view = 'live', commTab = 'chat';
 let mediaKey = '', stopFeed = null, mediaState = 'unavailable', lastFrame = 0, lastProgress = 0;
 let frameGeneration = 0;
@@ -30,7 +69,7 @@ let historyLimit = 100;
 const mapLayers = {drone:true,person:true,marker:true};
 let following = false, currentSection = 'map', navigationUntil = 0;
 let locationWatch = null, lastLocationSend = 0;
-let outbox = JSON.parse(sessionStorage.getItem('incident.outbox') || '[]'), flushing = false;
+let outbox = JSON.parse(identityStore.getItem('incident.outbox') || '[]'), flushing = false;
 const socket = io({ autoConnect: false, reconnection: true, reconnectionDelay: 1000, reconnectionDelayMax: 5000 });
 
 async function api(url, data) {
@@ -109,7 +148,7 @@ async function joinRoom() {
     if (flags.doubleJoin && attempt > 1 && joinRequested) extraJoin = true;
     joined = true; joinRequested = true;
     identityStore.setItem('incident.name.v2', name);
-    sessionStorage.setItem('incident.joined.' + roomId, '1');
+    identityStore.setItem('incident.joined.' + roomId, '1');
     const sendDraft = sendDraftAfterJoin;
     sendDraftAfterJoin = false;
     applyRoom(result.room); updateJoinState(); closeDialog(); renderRoom(); renderSource(); void flushOutbox();
@@ -604,7 +643,7 @@ function renderComms() {
   const people = extraJoin ? [...room.participants,...room.participants.filter(p => p.id === personId)] : room.participants;
   $('people-count').textContent = people.length;
   const rec = $('recipient'), previous = rec.value;
-  rec.innerHTML = '<option value="all">Everyone</option>' + room.participants.filter(p => p.id !== personId).map(p => '<option value="' + esc(p.id) + '">' + esc(p.name) + '</option>').join('');
+  rec.innerHTML = '<option value="all">Everyone</option>' + room.participants.filter(p => p.id !== personId).map(p => '<option value="' + esc(p.id) + '">' + esc(p.name) + (p.demo ? ' (simulated)' : '') + '</option>').join('');
   if ([...rec.options].some(o => o.value === previous)) rec.value = previous;
   updateRecipientHint();
   $('people-list').innerHTML = people.map(p => {
@@ -638,7 +677,7 @@ function renderOutbox() {
   $('pending-messages').textContent = count + (count === 1 ? ' message waiting to send' : ' messages waiting to send');
 }
 function saveOutbox() {
-  sessionStorage.setItem('incident.outbox', JSON.stringify(outbox)); renderOutbox();
+  identityStore.setItem('incident.outbox', JSON.stringify(outbox)); renderOutbox();
 }
 async function flushOutbox() {
   if (flushing || !joined || !socket.connected || room?.endedAt) return;
@@ -647,6 +686,7 @@ async function flushOutbox() {
     for (const item of [...outbox].filter(m => m.roomId === roomId)) {
       await action(item.payload);
       outbox = outbox.filter(m => m.id !== item.id); saveOutbox();
+      toast('Message sent');
     }
   } catch { /* Retain the message for the next connection. */ }
   finally {
@@ -787,7 +827,7 @@ $('room-manage').onclick = () => {
   $('reconnect-room').onclick = () => { closeDialog(); reconnectRoom(); };
   $('leave-room').onclick = () => {
     stopLocationWatch(); socket.emit('room:leave'); joined = false; joinRequested = false;
-    sessionStorage.removeItem('incident.joined.' + roomId); updateJoinState(); renderRoom(); renderSource(); closeDialog();
+    identityStore.removeItem('incident.joined.' + roomId); updateJoinState(); renderRoom(); renderSource(); closeDialog();
     if (cloud) watchRoom(); else joinDialog();
   };
   if ($('edit-drones')) $('edit-drones').onclick = () => void safely(async () => {
