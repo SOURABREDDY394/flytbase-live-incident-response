@@ -1,196 +1,80 @@
-# FlytBase Cockpit
+# Live Incident Response
 
-A small drone cockpit that runs on your laptop with one command. It has a live
-map with docks and drones, a telemetry panel, a video feed, and a simulator that
-produces all of the data. You build your feature on top of it.
+A collaborative incident workspace built on the FlytBase Cockpit starter kit. Responders can inspect drone telemetry, coordinate on a shared map, exchange messages and review the incident timeline.
 
-Everything runs in Docker. You do not need Node, npm or any account or API key.
+[Open the live workspace](https://flytbase-live-incident-response-two.vercel.app/) · [Design document (PDF)](incident-response/artifacts/FlytBase-Design.pdf) · [Walkthrough guide](incident-response/artifacts/Loom-Walkthrough.txt)
 
-Two pages:
+![Live incident workspace](incident-response/artifacts/FlytBase-Workspace.png)
 
-| URL | Page | Use it for |
-|---|---|---|
-| http://localhost:4010 | **Cockpit** | The app you extend. Map, telemetry, video. |
-| http://localhost:4000/dashboard | **Control panel** | Add drones, take off, land, video on/off. Faults are tucked away at the bottom. |
+## Try the workspace
 
-This page gets you running and through your first change. The control API,
-fault injection and socket protocol are in [docs/reference.md](docs/reference.md).
-If you are an AI coding agent, also read [AGENTS.md](AGENTS.md).
+1. Open the live workspace and inspect the data-source indicator. The hosted demo uses a server-timed simulation and bundled camera clips.
+2. Select **Join incident** and enter a display name. Open the invite link in another tab or browser and join with a second name.
+3. Select a drone to inspect its camera and telemetry. Expand **All fields** for individual field timestamps and freshness.
+4. Use the map to inspect aircraft, share a position or add an annotation. Use communications to send a room message or a direct message.
+5. Open **Validation** and run the checks. Enable an injected fault to see the affected check fail, then clear it and run again.
 
----
+Each tab has its own participant identity, which survives a reload in that tab. The demo includes simulated participants. Room links and display names are intended for demonstration use.
 
-## 1. Prerequisites
+## What is included
 
-You need four things on the machine. Nothing else.
+| Area | Behavior |
+| --- | --- |
+| Shared room | Start or end an incident, invite participants, see active presence and exchange room or direct messages. |
+| Map | Select aircraft, follow the selected drone and share points or areas with the room. |
+| Drone details | Inspect camera availability and telemetry freshness separately, including individual field timestamps. |
+| Recovery | Queue messages while disconnected and retry with stable IDs after reconnecting. |
+| History | Review room activity and optionally include telemetry checkpoints. |
+| Validation | Exercise six checks and demonstrate three deliberately injected defects. |
 
-| Need | Details |
-|---|---|
-| **Docker** | macOS: Docker Desktop. Windows: Docker Desktop with the WSL2 backend enabled. Linux: Docker Engine plus the `docker compose` plugin, and your user in the `docker` group (or prefix commands with `sudo`). Start Docker before the next step. |
-| **Git** | To clone the repo. |
-| **Internet** | For the first image build and for map tiles. Everything else runs locally. |
-| **Free ports** | 4000, 4010, 8554, 8889 and 8189 (udp and tcp). |
+## Architecture
 
-Not needed: Node, npm, accounts, API keys.
-
-Check Docker is ready:
-
-```bash
-docker compose version
+```text
+Browser workspace ── room transport ── room service ── Redis
+                                           │
+                                    telemetry source
+                                           │
+                           hosted simulator / optional socket adapter
 ```
 
-## 2. Run it
+The hosted service shares room state and ordered events through Redis. Notifications propagate updates between instances, with periodic reconciliation as a fallback. The local application can connect to the starter backend and simulator through Socket.IO. The source indicator makes the active mode visible.
 
-```bash
-git clone https://github.com/FlytBaseAILabs/flytbase-ahc-swe-qa-hackathon.git
-cd flytbase-ahc-swe-qa-hackathon
-docker compose watch
+The optional FlytBase socket adapter is configurable, but no real tenant was available for verification. Connecting a production feed requires approved credentials, access controls and an appropriate deployment.
+
+## Validation
+
+The three fault switches cover **double join**, **stale telemetry shown as live** and **duplicate replay after reconnect**. The checker evaluates observed behavior independently of the switch values. With faults off, the expected result is **6/6**.
+
+The hosted browser checker compares the workspace with room and source views. The local Playwright suite additionally compares the starter socket-derived view and simulator snapshot, and collects screenshots and traces. Run it against a dedicated local stack because it changes simulator controls.
+
+## Run locally
+
+### Starter integration
+
+Install Node.js 20 or newer and start Docker Desktop. From the repository root, run
+
+```powershell
+npm ci --workspace backend --workspace simulator --workspace protocol --include-workspace-root
+Set-Location incident-response
+npm ci
+npm run local
 ```
 
-The first run builds the images and takes a few minutes. When the log says
-`Watch enabled`, open http://localhost:4010. Leave that terminal running: it
-also syncs your code edits into the containers (section 5). Stop with `Ctrl+C`.
+Open [http://localhost:4173](http://localhost:4173). The starter control panel is at [http://localhost:4000/dashboard](http://localhost:4000/dashboard). The launcher starts the required starter services and reuses existing ones. Press Ctrl+C to stop the Node processes it started. From the repository root, use `docker compose stop video` to stop the video container if needed.
 
-Have Node 20 and prefer running without Docker? See [Running without Docker](#running-without-docker).
+Run `npm test` from `incident-response` for the local browser suite. Install a Playwright Chromium browser or set `CHROME_PATH` to an installed Chromium executable if the runner cannot find one.
 
-## 3. Check it works
+### Shared service
 
-You should see all three of these within about 30 seconds:
+For Redis-backed development and cross-instance testing, see the [technical guide](incident-response/README.md). The hosted build uses Redis configuration supplied through environment variables. Keep credentials out of source control.
 
-1. The badge in the top bar says **socket connected**.
-2. Four drones (**Drone 1** to **Drone 4**), each with its dock, are in the device list and on the map. Select one; battery,
-   altitude and speed in the telemetry panel have numbers, not dashes.
-3. The video tile plays a looping aerial clip and its label says **live**. Each
-   drone plays a different clip, so switching drones changes the footage.
+## Review materials
 
-Now open the control panel at http://localhost:4000/dashboard in a second tab and press
-**Take off** on Drone 1. In the cockpit the status pill goes
-`taking_off` → `in_flight`, the drone climbs to 30 m and flies at 10 m/s in a
-straight line, drawing a track on the map. Press **Land** to bring it down
-where it is.
+- [Two-page design document](incident-response/artifacts/FlytBase-Design.pdf)
+- [Loom speaking guide](incident-response/artifacts/Loom-Walkthrough.txt)
+- [Silent walkthrough preview](incident-response/artifacts/FlytBase-Walkthrough-Draft.mp4) — visual reference only; record your own narration for submission.
+- [Technical guide](incident-response/README.md) and [original starter instructions](STARTER-README.md)
 
-If any step fails, see [Troubleshooting](#7-troubleshooting).
+## Scope and limitations
 
-## 4. Your first change
-
-Keep `docker compose watch` running and the cockpit open. Three steps, each
-smaller than the last one looks.
-
-**Step 1: change a label (30 seconds).** Open
-`frontend/src/pages/CockpitPage.tsx` and change the text `FlytBase Cockpit` in
-the header to anything. Save. The browser tab updates without a reload.
-
-**Step 2: show a value that already arrives (2 minutes).** The battery payload
-carries a `temperature` that the panel does not show. Open
-`frontend/src/components/TelemetryPanel.tsx`, find the `rows` array and add:
-
-```ts
-{ label: 'Battery temp', value: fmt(drone?.battery?.temperature, '°C', 0), testid: 'telemetry-battery-temp' },
-```
-
-Save. A new row shows `30 °C`. Everything the simulator sends is already in
-the store as `data[deviceId][attribute]`; a panel just reads it.
-
-**Step 3: add a value end to end (5 minutes).** Add a link-quality percentage
-to the heartbeat. Three files, one line each:
-
-1. `protocol/src/index.ts`, in `HeartbeatPayload` (optional, because docks send heartbeats too):
-   ```ts
-   link_quality?: number;
-   ```
-2. `simulator/src/drone.ts`, replace the `return` line inside `heartbeat()`:
-   ```ts
-   const away = distanceM(this.home, { latitude: this.latitude, longitude: this.longitude });
-   return { connected: true, system_time: now, device_heartbeat_timestamp: now, link_quality: Math.max(0, Math.round(100 - away / 50)) };
-   ```
-3. `frontend/src/components/TelemetryPanel.tsx`, in `rows`:
-   ```ts
-   { label: 'Link', value: fmt(drone?.heartbeat?.link_quality, '%', 0), testid: 'telemetry-link' },
-   ```
-
-Save all three. The simulator and backend containers restart (a second or
-two), the panel shows `Link 100 %`, and it drops as the drone flies away from
-its dock. That is the whole pattern: type it in `protocol`, produce it in
-`simulator`, read it in `frontend`. Commands, faults and new panels follow the
-same three-file shape; see [Where to add things](docs/reference.md#where-to-add-things).
-
-## 5. Editing code
-
-Save the file. That is all.
-
-| You change | What happens |
-|---|---|
-| `frontend/src/**` | Browser updates in place, no reload |
-| `backend/src/**` | Backend container restarts, 1 to 2 s |
-| `simulator/src/**` | Simulator container restarts, 1 to 2 s |
-| `protocol/src/**` | All three above |
-| a `package.json` | That image is rebuilt, about a minute |
-
-Useful commands:
-
-```bash
-docker compose logs -f backend               # logs of one service
-docker compose up --build                    # run without file syncing
-docker compose -f docker-compose.yml up --build   # production-style images (static frontend behind nginx)
-docker compose down                          # stop everything
-```
-
-## 6. What is in the repo
-
-```
-flytbase-ahc-swe-qa-hackathon/
-├── frontend/       Cockpit UI. React 18 + Vite + Cesium. Served by nginx on :4010.
-├── backend/        Express + socket.io on :4000. Fans telemetry out to browsers,
-│                   exposes the control API, serves the control panel.
-├── simulator/      Drone and dock state machines. Publishes telemetry to the backend.
-├── video/          MediaMTX. Streams one of four bundled clips per drone over WebRTC (WHEP) on :8889.
-├── protocol/       TypeScript types shared by all of the above: topics, payloads, commands.
-├── docs/reference.md  Control API, faults, socket protocol, where to add things.
-├── docker-compose.yml
-└── .env.example    Every setting, with its default.
-```
-
-How data flows:
-
-```
- Browser :4010            Backend :4000                    Simulator (internal :4100)
-┌──────────────┐ socket.io ┌──────────────┐ socket.io /sim ┌──────────────────┐
-│ Cockpit      │◄─────────►│ Express +    │◄──────────────│ N docks + drones │
-│ React+Cesium │           │ socket.io    │  HTTP control  │ takeoff / land   │
-└──────────────┘           │ + dashboard  │───────────────►│ fixed heading    │
-       │ WebRTC (WHEP)     └──────┬───────┘                └──────────────────┘
-       ▼                          │ MediaMTX API
-┌──────────────┐                  ▼
-│ Video :8889  │◄─────── one looping clip stream per drone (ffmpeg inside MediaMTX)
-└──────────────┘
-```
-
-Each folder has its own README with more detail.
-
-## 7. Troubleshooting
-
-| Symptom | Cause and fix |
-|---|---|
-| Map is black or blank | Tiles need internet. Try `MAP_TILES=osm` in `.env`. |
-| Video tile says `off` | `docker compose logs video backend`. Start it from the control panel. |
-| Video stays black on Windows | Docker Desktop needs WSL2. Ports 8889 and 8189 (udp and tcp) must be free. |
-| Windows: `frontend` restarts with `99-cockpit-config.sh: not found` | The clone has CRLF line endings. Pull the latest `main` (it ships `.gitattributes` and a Dockerfile fix) and run `docker compose build --no-cache frontend`. |
-| Badge says `socket disconnected` | Backend not up yet. `curl localhost:4000/api/health`. |
-| Port 4010 or 4000 already in use | Change `ports:` in `docker-compose.yml` and `API_URL` in `.env`. |
-| Changes not showing up | Use `docker compose watch`, not `up`. Or rebuild that service: `docker compose up --build -d frontend`. |
-| Everything is weird | `docker compose down && docker compose up --build`. Nothing persists between restarts. |
-
-## Running without Docker
-
-If you already have Node 20, the backend, simulator and frontend can run with
-npm. Only the video server stays in Docker.
-
-```bash
-npm install
-docker compose up -d video
-npm run dev
-```
-
-`npm run dev` starts all three with colour-coded logs. The cockpit is then on
-http://localhost:5173 and the control panel on http://localhost:4000/dashboard.
-Hot reload works the same way. If the video tile says `off`, the video
-container is not running.
+This is an assignment prototype. The hosted demo uses simulated telemetry and video. Display-name joining and room links do not provide production authentication or authorization. History is bounded, and long-duration load, accessibility and real-tenant integration need further validation. Avoid entering private operational data.
